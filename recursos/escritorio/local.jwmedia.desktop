@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=JW Media
+Comment=Muestra imágenes y videos en las reuniones por Zoom
+Exec=jwmedia
+Icon=local.jwmedia
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=zoom;presentador;reproductor;video;imagen;
+StartupWMClass=local.jwmedia

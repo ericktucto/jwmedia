@@ -68,10 +68,22 @@ sudo apt install build-essential pkg-config libglib2.0-dev-bin libgtk-4-dev \
 Después:
 
 ```
-cargo install --locked --git https://github.com/ericktucto/jwmedia
+git clone https://github.com/ericktucto/jwmedia
+cd jwmedia
+./instalar.sh
 ```
 
-El programa queda en `~/.cargo/bin/jwmedia`.
+Queda instalado para tu usuario, sin `sudo`, y aparece como «JW Media» en el menú de
+aplicaciones.
+
+- **Actualizar:** `git pull` y otra vez `./instalar.sh`.
+- **Desinstalar:** `./instalar.sh --quitar`.
+
+Si solo quieres el programa, sin acceso en el menú:
+
+```
+cargo install --locked --git https://github.com/ericktucto/jwmedia
+```
 
 ## Desarrollo
 
