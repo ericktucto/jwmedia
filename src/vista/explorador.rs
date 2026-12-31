@@ -1,16 +1,20 @@
-//! Árbol de carpetas que solo lista carpetas, imágenes y videos.
+//! Árbol de carpetas que solo lista carpetas, imágenes y videos. Mientras no hay
+//! ninguna abierta, invita a abrir o soltar una.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use relm4::gtk::{self, gio, glib, prelude::*};
+use relm4::gtk::{self, gdk, gio, glib, prelude::*};
 
 use crate::modelo::Tipo;
 
+const VACIO: &str = "vacio";
+const ARBOL: &str = "arbol";
+
 pub struct Explorador {
-    pub raiz: gtk::ScrolledWindow,
+    pub raiz: gtk::Stack,
     lista: gtk::ListView,
     seleccion: gtk::SingleSelection,
     al_aire: Rc<RefCell<Option<PathBuf>>>,
@@ -19,8 +23,13 @@ pub struct Explorador {
 }
 
 impl Explorador {
-    /// `al_elegir` recibe la ruta de cada archivo que se selecciona.
-    pub fn nuevo(al_elegir: impl Fn(PathBuf) + 'static) -> Self {
+    /// `al_elegir` recibe la ruta de cada archivo que se selecciona, `al_pedir` avisa
+    /// de que se quiere elegir una carpeta y `al_soltar` recibe la que se suelta.
+    pub fn nuevo(
+        al_elegir: impl Fn(PathBuf) + 'static,
+        al_pedir: impl Fn() + 'static,
+        al_soltar: impl Fn(PathBuf) + 'static,
+    ) -> Self {
         let seleccion = gtk::SingleSelection::builder()
             .autoselect(false)
             .can_unselect(true)
@@ -40,10 +49,16 @@ impl Explorador {
         let lista =
             gtk::ListView::new(Some(seleccion.clone()), Some(crear_filas(&al_aire, &filas)));
         lista.add_css_class("navigation-sidebar");
-        let raiz = gtk::ScrolledWindow::builder()
+        let arbol = gtk::ScrolledWindow::builder()
             .child(&lista)
             .vexpand(true)
             .build();
+
+        let raiz = gtk::Stack::new();
+        raiz.add_css_class("explorador");
+        raiz.add_named(&crear_vacio(al_pedir), Some(VACIO));
+        raiz.add_named(&arbol, Some(ARBOL));
+        raiz.add_controller(recibir_carpeta(al_soltar));
         Self {
             raiz,
             lista,
@@ -64,7 +79,12 @@ impl Explorador {
         }
     }
 
+    pub fn vacio(&self) -> bool {
+        self.raiz.visible_child_name().as_deref() == Some(VACIO)
+    }
+
     pub fn abrir(&self, carpeta: &Path) {
+        self.raiz.set_visible_child_name(ARBOL);
         let arbol = gtk::TreeListModel::new(
             contenido(&gio::File::for_path(carpeta)),
             false,
@@ -81,6 +101,71 @@ impl Explorador {
         self.seleccion.set_selected(gtk::INVALID_LIST_POSITION);
         self.lista.grab_focus();
     }
+}
+
+fn crear_vacio(al_pedir: impl Fn() + 'static) -> gtk::Box {
+    let caja = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .margin_start(12)
+        .margin_end(12)
+        .valign(gtk::Align::Center)
+        .build();
+    caja.append(
+        &gtk::Image::builder()
+            .icon_name("jw-carpeta-symbolic")
+            .pixel_size(48)
+            .css_classes(["icono-carpeta"])
+            .build(),
+    );
+    let boton = gtk::Button::builder()
+        .label("Abrir carpeta")
+        .halign(gtk::Align::Center)
+        .css_classes(["suggested-action"])
+        .build();
+    boton.connect_clicked(move |_| al_pedir());
+    caja.append(&boton);
+    caja.append(
+        &gtk::Label::builder()
+            .label("o arrastra una carpeta hasta aquí")
+            .wrap(true)
+            .justify(gtk::Justification::Center)
+            .css_classes(["dim-label"])
+            .build(),
+    );
+    caja
+}
+
+/// Acepta soltar una sola carpeta. Los archivos se rechazan.
+fn recibir_carpeta(al_soltar: impl Fn(PathBuf) + 'static) -> gtk::DropTarget {
+    let destino = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
+    // Se lee lo arrastrado antes de soltarlo, para poder avisar con el cursor.
+    destino.set_preload(true);
+    destino.connect_value_notify(|destino| {
+        if destino
+            .value()
+            .is_some_and(|v| carpeta_soltada(&v).is_none())
+        {
+            destino.reject();
+        }
+    });
+    destino.connect_drop(move |_, valor, _, _| {
+        let carpeta = carpeta_soltada(valor);
+        let aceptada = carpeta.is_some();
+        if let Some(ruta) = carpeta {
+            al_soltar(ruta);
+        }
+        aceptada
+    });
+    destino
+}
+
+fn carpeta_soltada(valor: &glib::Value) -> Option<PathBuf> {
+    let archivos = valor.get::<gdk::FileList>().ok()?.files();
+    let [archivo] = archivos.as_slice() else {
+        return None;
+    };
+    archivo.path().filter(|ruta| ruta.is_dir())
 }
 
 /// Contenido filtrado y ordenado de una carpeta. Se actualiza solo si cambia.

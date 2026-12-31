@@ -72,8 +72,10 @@ Seleccionado y Al aire son independientes: pueden ser el mismo archivo o no.
 
 Como el de VS Code.
 
-- E1. El botón **Abrir carpeta** elige la carpeta raíz. **[propuesto]** Una sola
-  raíz a la vez, y se recuerda al volver a abrir la aplicación.
+- E1. Al abrir la aplicación está vacío, con un botón **Abrir carpeta**. También se
+  puede arrastrar y soltar una carpeta sobre él. No acepta archivos ni varias
+  carpetas a la vez. **[propuesto]** Con una carpeta ya abierta, soltar otra la
+  reemplaza.
 - E2. Las carpetas se despliegan y contraen con un clic, dentro del mismo árbol.
 - E3. Lista solo carpetas, imágenes y videos, con un icono de
   color según el tipo.

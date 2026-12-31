@@ -15,16 +15,16 @@ Lo que eliges en el Presentador no se ve en el Reproductor hasta que pulsas
 
 ## Uso
 
-```
-jwmedia /ruta/a/una/carpeta
-```
+Ábrela desde el menú de aplicaciones.
 
-Sin ruta, abre tu carpeta de videos.
-
-1. En Zoom, comparte solo la ventana «JW Media - Reproductor» y activa la opción de
+1. Pulsa **Abrir carpeta**, o arrastra una carpeta hasta el panel izquierdo. No acepta
+   archivos sueltos.
+2. En Zoom, comparte solo la ventana «JW Media - Reproductor» y activa la opción de
    compartir sonido.
-2. Elige un archivo en el árbol y pulsa **Mostrar**.
-3. **Parar presentación** deja el Reproductor en negro.
+3. Elige un archivo en el árbol y pulsa **Mostrar**.
+4. **Parar presentación** deja el Reproductor en negro.
+
+Desde la terminal también puedes indicar la carpeta: `jwmedia /ruta/a/una/carpeta`.
 
 El archivo al aire se ve resaltado en rojo en el árbol. Para volver a controlar un
 video que sigue al aire, selecciónalo otra vez.
@@ -48,24 +48,36 @@ Ctrl + arrastrar si la imagen tiene zoom.
 
 ## Instalación
 
-Hace falta Rust 1.93 o posterior, GTK 4.14 o posterior y GStreamer.
+Hace falta Rust 1.93, GTK 4.14 y GStreamer 1.24, o versiones posteriores. Instala
+primero las dependencias de tu distribución.
 
-Void Linux:
+### Debian 13, Ubuntu 24.04 y posteriores
 
 ```
-sudo xbps-install rust cargo pkg-config glib-devel gtk4-devel gstreamer1-devel \
+sudo apt install git rustup build-essential pkg-config libglib2.0-dev-bin \
+  libgtk-4-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+rustup default stable
+```
+
+Se usa `rustup` porque el Rust que traen estas versiones es demasiado antiguo. Debian
+12 y Ubuntu 22.04 no sirven: su GTK también lo es.
+
+### Arch Linux
+
+```
+sudo pacman -Syu --needed git base-devel rust gtk4 glib2-devel gstreamer \
+  gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav
+```
+
+### Void Linux
+
+```
+sudo xbps-install git rust cargo pkg-config glib-devel gtk4-devel gstreamer1-devel \
   gst-plugins-base1-devel gst-plugins-good1 gst-plugins-bad1
 ```
 
-Debian, Ubuntu y derivados (los nombres pueden variar según la versión):
-
-```
-sudo apt install build-essential pkg-config libglib2.0-dev-bin libgtk-4-dev \
-  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
-```
-
-Después:
+### Instalar JW Media
 
 ```
 git clone https://github.com/ericktucto/jwmedia

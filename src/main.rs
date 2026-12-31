@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use gstreamer as gst;
 use relm4::RelmApp;
-use relm4::gtk::{gio, glib};
+use relm4::gtk::gio;
 
 fn main() {
     gst::init().expect("no se pudo iniciar GStreamer");
@@ -16,12 +16,11 @@ fn main() {
     gio::resources_register_include!("jwmedia.gresource")
         .expect("no se pudieron cargar los recursos");
 
-    // Carpeta inicial: la del argumento o, si no hay, la de videos del usuario.
+    // Sin una carpeta como argumento, el explorador empieza vacío.
     let carpeta = std::env::args_os()
         .nth(1)
         .map(PathBuf::from)
-        .or_else(|| glib::user_special_dir(glib::UserDirectory::Videos))
-        .unwrap_or_else(glib::home_dir);
+        .filter(|ruta| ruta.is_dir());
 
     RelmApp::new("local.jwmedia")
         .with_args(Vec::new())

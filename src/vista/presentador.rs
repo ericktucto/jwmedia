@@ -80,7 +80,7 @@ fn reloj(segundos: f64) -> String {
 
 #[relm4::component(pub)]
 impl SimpleComponent for Presentador {
-    type Init = PathBuf;
+    type Init = Option<PathBuf>;
     type Input = Entrada;
     type Output = ();
 
@@ -95,6 +95,9 @@ impl SimpleComponent for Presentador {
                 set_decoration_layout: Some(":minimize,maximize,close"),
                 pack_start = &gtk::Button {
                     set_label: "Abrir carpeta",
+                    // Con el explorador vacío, el botón está en él.
+                    #[watch]
+                    set_visible: !model.explorador.vacio(),
                     connect_clicked => Entrada::ElegirCarpeta,
                 },
                 pack_end = &gtk::Box {
@@ -119,7 +122,7 @@ impl SimpleComponent for Presentador {
 
                 #[wrap(Some)]
                 #[local_ref]
-                set_start_child = arbol -> gtk::ScrolledWindow {
+                set_start_child = explorador -> gtk::Stack {
                     set_width_request: 180,
                 },
 
@@ -290,11 +293,17 @@ impl SimpleComponent for Presentador {
             entrada.emit(Entrada::Comando(Comando::Medio(id, evento)));
         });
         let entrada = sender.input_sender().clone();
-        let explorador = Explorador::nuevo(move |ruta| {
-            if let Some(medio) = Medio::nuevo(ruta) {
-                entrada.emit(Entrada::Comando(Comando::Seleccionar(medio)));
-            }
-        });
+        let pedir = entrada.clone();
+        let soltar = entrada.clone();
+        let explorador = Explorador::nuevo(
+            move |ruta| {
+                if let Some(medio) = Medio::nuevo(ruta) {
+                    entrada.emit(Entrada::Comando(Comando::Seleccionar(medio)));
+                }
+            },
+            move || pedir.emit(Entrada::ElegirCarpeta),
+            move |ruta| soltar.emit(Entrada::AbrirCarpeta(ruta)),
+        );
         let entrada = sender.input_sender().clone();
         let gestos = entrada.clone();
         let reproductor = Reproductor::nuevo(
@@ -311,10 +320,12 @@ impl SimpleComponent for Presentador {
             explorador,
             reproductor,
         };
-        let arbol = &model.explorador.raiz;
+        if let Some(carpeta) = carpeta {
+            model.explorador.abrir(&carpeta);
+        }
+        let explorador = &model.explorador.raiz;
         let widgets = view_output!();
 
-        model.explorador.abrir(&carpeta);
         model.reproductor.abrir();
         // Cerrar el Presentador cierra también el Reproductor.
         root.connect_close_request(|_| {
