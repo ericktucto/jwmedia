@@ -11,6 +11,7 @@ Ideas fuera de la primera versión.
   pantalla completa en el segundo monitor.
 - [ ] **Evitar que la pantalla se apague** o se bloquee con algo al aire (O5).
 - [ ] **Pedir confirmación** al cerrar el Presentador con algo al aire (O3).
-- [x] **Instalación en Debian 13**: comprobada el 2026-12-31 siguiendo el README.
-- [ ] **Comprobar la instalación en Arch y Ubuntu 24.04.** Fallaban porque la
-  compilación pedía `libadwaita`; se quitó esa dependencia y falta repetir la prueba.
+- [x] **Instalación en Debian 13 y Arch**: comprobada el 2026-12-31 siguiendo el
+  README.
+- [ ] **Comprobar la instalación en Ubuntu 24.04.** Fallaba porque la compilación
+  pedía `libadwaita`; se quitó esa dependencia y falta repetir la prueba.
