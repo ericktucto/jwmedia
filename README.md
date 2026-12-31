@@ -51,7 +51,7 @@ Ctrl + arrastrar si la imagen tiene zoom.
 Hace falta Rust 1.93, GTK 4.14 y GStreamer 1.24, o versiones posteriores. Instala
 primero las dependencias de tu distribución.
 
-### Debian 13, Ubuntu 24.04 y posteriores
+### Debian 13 y Ubuntu 26.04
 
 ```
 sudo apt install git rustup build-essential pkg-config libglib2.0-dev-bin \
