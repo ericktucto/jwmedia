@@ -1,0 +1,94 @@
+# JW Media
+
+Aplicación de escritorio para Linux que muestra imágenes y videos en las reuniones
+de congregación de los testigos de Jehová por Zoom.
+
+Tiene dos ventanas:
+
+- **Presentador:** la que usas tú. Tiene el explorador de archivos, la vista previa
+  y los controles.
+- **Reproductor:** la que compartes en Zoom. Solo muestra la imagen o el video sobre
+  fondo negro.
+
+Lo que eliges en el Presentador no se ve en el Reproductor hasta que pulsas
+**Mostrar**. Así puedes preparar lo siguiente mientras un video sigue al aire.
+
+## Uso
+
+```
+jwmedia /ruta/a/una/carpeta
+```
+
+Sin ruta, abre tu carpeta de videos.
+
+1. En Zoom, comparte solo la ventana «JW Media - Reproductor» y activa la opción de
+   compartir sonido.
+2. Elige un archivo en el árbol y pulsa **Mostrar**.
+3. **Parar presentación** deja el Reproductor en negro.
+
+El archivo al aire se ve resaltado en rojo en el árbol. Para volver a controlar un
+video que sigue al aire, selecciónalo otra vez.
+
+### Ratón, en las dos ventanas
+
+| Acción | Resultado |
+|---|---|
+| Rueda | Acerca o aleja la imagen |
+| Arrastrar, con zoom | Mueve la imagen |
+| Clic derecho | Vuelve a la imagen entera |
+
+La ventana del Reproductor no tiene barra de título. Se mueve arrastrándola, o con
+Ctrl + arrastrar si la imagen tiene zoom.
+
+### Formatos
+
+- Imágenes: JPG, PNG y WebP.
+- Videos: MP4, M4V, MKV y WebM. Los códecs dependen de los complementos de GStreamer
+  instalados.
+
+## Instalación
+
+Hace falta Rust 1.93 o posterior, GTK 4.14 o posterior y GStreamer.
+
+Void Linux:
+
+```
+sudo xbps-install rust cargo pkg-config glib-devel gtk4-devel gstreamer1-devel \
+  gst-plugins-base1-devel gst-plugins-good1 gst-plugins-bad1
+```
+
+Debian, Ubuntu y derivados (los nombres pueden variar según la versión):
+
+```
+sudo apt install build-essential pkg-config libglib2.0-dev-bin libgtk-4-dev \
+  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+```
+
+Después:
+
+```
+cargo install --locked --git https://github.com/ericktucto/jwmedia
+```
+
+El programa queda en `~/.cargo/bin/jwmedia`.
+
+## Desarrollo
+
+```
+cargo run -- /ruta/a/una/carpeta
+cargo test
+```
+
+| Ruta | Contenido |
+|---|---|
+| `src/modelo.rs` | Estado y encuadre de las imágenes, sin GTK ni GStreamer |
+| `src/controlador.rs` | Recibe los comandos de las vistas y cambia el modelo |
+| `src/medios.rs` | Lectura de imágenes y reproducción de video |
+| `src/vista/` | Ventanas y widgets de GTK4 con Relm4 |
+
+Los requisitos están en `requisitos-pulido.md` y las ideas pendientes en `todo.md`.
+
+## Licencia
+
+[MIT](LICENSE)

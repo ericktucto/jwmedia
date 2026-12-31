@@ -1,0 +1,365 @@
+//! Ventana del operador: explorador, vista previa y controles.
+
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::Duration;
+
+use gstreamer as gst;
+use relm4::gtk::{self, gio, glib, prelude::*};
+use relm4::{ComponentParts, ComponentSender, RelmWidgetExt, SimpleComponent};
+
+use super::explorador::Explorador;
+use super::lienzo::Lienzo;
+use super::reproductor::Reproductor;
+use crate::controlador::{Comando, Controlador};
+use crate::modelo::{Gesto, Medio, Tipo};
+
+/// Aumento de cada pulsación de los botones de zoom.
+const PASO_BOTON: f64 = 1.25;
+
+#[derive(Debug)]
+pub enum Entrada {
+    Comando(Comando),
+    /// Refresca la posición del video.
+    Tic,
+    ElegirCarpeta,
+    AbrirCarpeta(PathBuf),
+    TamanoReproductor(i32, i32),
+}
+
+pub struct Presentador {
+    controlador: Controlador,
+    explorador: Explorador,
+    reproductor: Reproductor,
+}
+
+impl Presentador {
+    fn segundos(&self, dato: impl Fn(&crate::medios::Video) -> gst::ClockTime) -> f64 {
+        self.controlador
+            .video()
+            .map_or(0.0, |v| dato(v).seconds_f64())
+    }
+
+    fn posicion(&self) -> f64 {
+        self.segundos(|v| v.posicion())
+    }
+
+    fn duracion(&self) -> f64 {
+        self.segundos(|v| v.duracion())
+    }
+
+    fn reproduciendo(&self) -> bool {
+        self.controlador.video().is_some_and(|v| v.reproduciendo())
+    }
+
+    fn muestra_imagen(&self) -> bool {
+        let seleccionado = self.controlador.estado().seleccionado();
+        seleccionado.is_some_and(|m| m.tipo == Tipo::Imagen)
+    }
+
+    fn zoom(&self) -> f64 {
+        self.controlador.encuadre_previa().zoom()
+    }
+
+    fn texto_al_aire(&self) -> String {
+        match self.controlador.estado().al_aire() {
+            Some(medio) => format!("● Al aire: {}", medio.nombre()),
+            None => "Nada al aire".into(),
+        }
+    }
+}
+
+fn reloj(segundos: f64) -> String {
+    let s = segundos as u64;
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
+#[relm4::component(pub)]
+impl SimpleComponent for Presentador {
+    type Init = PathBuf;
+    type Input = Entrada;
+    type Output = ();
+
+    view! {
+        gtk::ApplicationWindow {
+            set_title: Some("JW Media - Presentador"),
+            set_default_size: (900, 600),
+
+            #[wrap(Some)]
+            set_titlebar = &gtk::HeaderBar {
+                // Sin esto, según el escritorio, GTK puede mostrar solo el de cerrar.
+                set_decoration_layout: Some(":minimize,maximize,close"),
+                pack_start = &gtk::Button {
+                    set_label: "Abrir carpeta",
+                    connect_clicked => Entrada::ElegirCarpeta,
+                },
+                pack_end = &gtk::Box {
+                    add_css_class: "linked",
+                    set_tooltip_text: Some("Tamaño del Reproductor"),
+                    gtk::Button {
+                        set_label: "960×540",
+                        connect_clicked => Entrada::TamanoReproductor(960, 540),
+                    },
+                    gtk::Button {
+                        set_label: "1280×720",
+                        connect_clicked => Entrada::TamanoReproductor(1280, 720),
+                    },
+                },
+            },
+
+            gtk::Paned {
+                set_position: 260,
+                set_shrink_start_child: false,
+                set_shrink_end_child: false,
+                set_resize_start_child: false,
+
+                #[wrap(Some)]
+                #[local_ref]
+                set_start_child = arbol -> gtk::ScrolledWindow {
+                    set_width_request: 180,
+                },
+
+                #[wrap(Some)]
+                set_end_child = &gtk::Box {
+                    set_orientation: gtk::Orientation::Vertical,
+                    set_spacing: 8,
+                    set_margin_all: 8,
+
+                    // Misma proporción que el Reproductor, para ver el mismo encuadre.
+                    gtk::AspectFrame {
+                        set_ratio: 16.0 / 9.0,
+                        set_obey_child: false,
+                        set_vexpand: true,
+
+                        #[wrap(Some)]
+                        #[local_ref]
+                        set_child = previa -> Lienzo {
+                            #[watch]
+                            mostrar: (
+                                model.controlador.paintable_previa(),
+                                model.controlador.encuadre_previa(),
+                            ),
+                        },
+                    },
+
+                    gtk::Label {
+                        add_css_class: "error",
+                        set_wrap: true,
+                        #[watch]
+                        set_visible: model.controlador.error().is_some(),
+                        #[watch]
+                        set_label: model.controlador.error().unwrap_or_default(),
+                    },
+
+                    gtk::Box {
+                        set_spacing: 8,
+                        set_halign: gtk::Align::Center,
+                        #[watch]
+                        set_visible: model.muestra_imagen(),
+
+                        gtk::Button {
+                            set_icon_name: "zoom-out-symbolic",
+                            set_tooltip_text: Some("Alejar"),
+                            #[watch]
+                            set_sensitive: model.zoom() > 1.0,
+                            connect_clicked[previa] => move |_| previa.acercar(1.0 / PASO_BOTON),
+                        },
+                        gtk::Label {
+                            add_css_class: "numeric",
+                            set_width_chars: 6,
+                            #[watch]
+                            set_label: &format!("{:.0} %", model.zoom() * 100.0),
+                        },
+                        gtk::Button {
+                            set_icon_name: "zoom-in-symbolic",
+                            set_tooltip_text: Some("Acercar"),
+                            connect_clicked[previa] => move |_| previa.acercar(PASO_BOTON),
+                        },
+                        gtk::Button {
+                            set_label: "Ajustar",
+                            set_tooltip_text: Some("Ver la imagen entera (clic derecho)"),
+                            #[watch]
+                            set_sensitive: model.zoom() > 1.0,
+                            connect_clicked => {
+                                Entrada::Comando(Comando::EncuadrarPrevia(Gesto::Restablecer))
+                            },
+                        },
+                    },
+
+                    gtk::Box {
+                        set_spacing: 8,
+                        #[watch]
+                        set_visible: !model.muestra_imagen(),
+                        #[watch]
+                        set_sensitive: model.controlador.video().is_some(),
+
+                        gtk::Button {
+                            #[watch]
+                            set_icon_name: if model.reproduciendo() {
+                                "media-playback-pause-symbolic"
+                            } else {
+                                "media-playback-start-symbolic"
+                            },
+                            set_tooltip_text: Some("Reproducir o pausar"),
+                            connect_clicked => Entrada::Comando(Comando::AlternarPausa),
+                        },
+                        gtk::Scale {
+                            set_hexpand: true,
+                            #[watch]
+                            set_range: (0.0, model.duracion().max(0.1)),
+                            #[watch]
+                            set_value: model.posicion(),
+                            connect_change_value[sender] => move |_, _, segundos| {
+                                sender.input(Entrada::Comando(Comando::Buscar(segundos)));
+                                glib::Propagation::Proceed
+                            },
+                        },
+                        gtk::Label {
+                            add_css_class: "numeric",
+                            #[watch]
+                            set_label: &format!(
+                                "{} / {}",
+                                reloj(model.posicion()),
+                                reloj(model.duracion()),
+                            ),
+                        },
+                    },
+
+                    gtk::Box {
+                        set_spacing: 8,
+
+                        gtk::Label {
+                            set_hexpand: true,
+                            set_xalign: 0.0,
+                            set_ellipsize: gtk::pango::EllipsizeMode::Middle,
+                            #[watch]
+                            set_label: &model.texto_al_aire(),
+                            #[watch]
+                            set_class_active: (
+                                "marca-al-aire",
+                                model.controlador.estado().al_aire().is_some(),
+                            ),
+                        },
+                        gtk::Image {
+                            set_icon_name: Some("audio-volume-high-symbolic"),
+                        },
+                        gtk::Scale {
+                            set_width_request: 110,
+                            set_range: (0.0, 1.0),
+                            set_value: 1.0,
+                            set_tooltip_text: Some("Volumen de lo que está al aire"),
+                            connect_value_changed[sender] => move |barra| {
+                                sender.input(Entrada::Comando(Comando::Volumen(barra.value())));
+                            },
+                        },
+                        gtk::Button {
+                            set_label: "Parar presentación",
+                            add_css_class: "destructive-action",
+                            #[watch]
+                            set_sensitive: model.controlador.estado().al_aire().is_some(),
+                            connect_clicked => Entrada::Comando(Comando::Parar),
+                        },
+                        gtk::Button {
+                            set_label: "Mostrar",
+                            add_css_class: "suggested-action",
+                            #[watch]
+                            set_sensitive: model.controlador.estado().puede_mostrar(),
+                            connect_clicked => Entrada::Comando(Comando::Mostrar),
+                        },
+                    },
+                },
+            },
+        }
+    }
+
+    fn init(
+        carpeta: Self::Init,
+        root: Self::Root,
+        sender: ComponentSender<Self>,
+    ) -> ComponentParts<Self> {
+        relm4::set_global_css(include_str!("../../recursos/estilo.css"));
+        gtk::IconTheme::for_display(&WidgetExt::display(&root))
+            .add_resource_path("/local/jwmedia/icons");
+
+        let entrada = sender.input_sender().clone();
+        let emisor = Rc::new(move |id, evento| {
+            entrada.emit(Entrada::Comando(Comando::Medio(id, evento)));
+        });
+        let entrada = sender.input_sender().clone();
+        let explorador = Explorador::nuevo(move |ruta| {
+            if let Some(medio) = Medio::nuevo(ruta) {
+                entrada.emit(Entrada::Comando(Comando::Seleccionar(medio)));
+            }
+        });
+        let entrada = sender.input_sender().clone();
+        let gestos = entrada.clone();
+        let reproductor = Reproductor::nuevo(
+            move || entrada.emit(Entrada::Comando(Comando::Parar)),
+            move |gesto| gestos.emit(Entrada::Comando(Comando::EncuadrarAire(gesto))),
+        );
+        let entrada = sender.input_sender().clone();
+        let previa = &Lienzo::nuevo(move |gesto| {
+            entrada.emit(Entrada::Comando(Comando::EncuadrarPrevia(gesto)));
+        });
+
+        let model = Self {
+            controlador: Controlador::nuevo(emisor),
+            explorador,
+            reproductor,
+        };
+        let arbol = &model.explorador.raiz;
+        let widgets = view_output!();
+
+        model.explorador.abrir(&carpeta);
+        model.reproductor.abrir();
+        // Cerrar el Presentador cierra también el Reproductor.
+        root.connect_close_request(|_| {
+            relm4::main_application().quit();
+            glib::Propagation::Proceed
+        });
+        glib::timeout_add_local(Duration::from_millis(200), move || {
+            sender.input(Entrada::Tic);
+            glib::ControlFlow::Continue
+        });
+
+        ComponentParts { model, widgets }
+    }
+
+    fn update(&mut self, entrada: Entrada, sender: ComponentSender<Self>) {
+        match entrada {
+            Entrada::Tic => (),
+            Entrada::Comando(comando) => {
+                if matches!(comando, Comando::Mostrar) {
+                    self.reproductor.abrir();
+                }
+                self.controlador.ejecutar(comando);
+                self.reproductor.dibujar(
+                    self.controlador.paintable_aire(),
+                    self.controlador.encuadre_aire(),
+                );
+                let al_aire = self.controlador.estado().al_aire();
+                self.explorador
+                    .marcar_al_aire(al_aire.map(|m| m.ruta.as_path()));
+            }
+            Entrada::ElegirCarpeta => {
+                let ventana = relm4::main_application().active_window();
+                gtk::FileDialog::builder()
+                    .title("Abrir carpeta")
+                    .build()
+                    .select_folder(ventana.as_ref(), gio::Cancellable::NONE, move |carpeta| {
+                        if let Some(ruta) = carpeta.ok().and_then(|c| c.path()) {
+                            sender.input(Entrada::AbrirCarpeta(ruta));
+                        }
+                    });
+            }
+            Entrada::AbrirCarpeta(ruta) => self.explorador.abrir(&ruta),
+            Entrada::TamanoReproductor(ancho, alto) => {
+                self.reproductor.cambiar_tamano(ancho, alto);
+            }
+        }
+    }
+}

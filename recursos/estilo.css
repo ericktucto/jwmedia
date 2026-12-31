@@ -1,0 +1,18 @@
+window.reproductor,
+.lienzo {
+  background: black;
+  border-radius: 0;
+}
+
+/* Iconos del árbol. */
+.icono-carpeta { color: #d9a441; }
+.icono-imagen { color: #3fae5a; }
+.icono-video { color: #4a9df0; }
+
+/* Lo que está al aire, en el árbol y en la barra inferior. */
+.al-aire {
+  background: alpha(#e5484d, 0.28);
+  border-radius: 4px;
+}
+.al-aire label { font-weight: bold; }
+.marca-al-aire { color: #e5484d; font-weight: bold; }

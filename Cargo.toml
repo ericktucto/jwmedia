@@ -1,0 +1,23 @@
+[package]
+name = "jwmedia"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+description = "Presentador de imágenes y videos para reuniones por Zoom"
+license = "MIT"
+repository = "https://github.com/ericktucto/jwmedia"
+
+[dependencies]
+gst-plugin-gtk4 = { version = "0.15", features = ["wayland", "dmabuf", "gtk_v4_14"] }
+gstreamer = "0.25"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+relm4 = { version = "0.11", features = ["gnome_46"] }
+
+# Las dependencias siempre optimizadas: decodificar imágenes sin esto es lento.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
+[build-dependencies]
+glib-build-tools = "0.22"
