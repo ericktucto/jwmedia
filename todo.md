@@ -2,8 +2,8 @@
 
 ## Mejoras
 
-- [ ] **Pedir confirmación** al cerrar el Presentador con algo al aire (O3).
-- [ ] **Evitar que la pantalla se apague** o se bloquee con algo al aire (O5).
+- [x] **Pedir confirmación** al cerrar el Presentador con algo al aire (O3).
+- [x] **Evitar que la pantalla se apague** o se bloquee con algo al aire (O5).
 - [ ] **Dos monitores.** Uso en el salón con televisor o proyector: Reproductor a
   pantalla completa en el segundo monitor.
   - Por definir: si se activa solo al conectar el segundo monitor o con un botón.
@@ -15,6 +15,8 @@
 
 ## Comprobaciones
 
+- [ ] **Pantalla encendida:** con algo al aire, no se apaga ni se bloquea aunque pase
+  el tiempo configurado en el escritorio.
 - [ ] **Zoom:** al compartir el Reproductor se ven bien la imagen y el video, y se oye
   el sonido.
 - [ ] **Hyprland:** la app se instala y se usa bien en Void Linux con Hyprland.

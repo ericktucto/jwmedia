@@ -24,6 +24,9 @@ Lo que eliges en el Presentador no se ve en el Reproductor hasta que pulsas
 3. Elige un archivo en el árbol y pulsa **Mostrar**.
 4. **Parar presentación** deja el Reproductor en negro.
 
+Mientras hay algo al aire, la pantalla no se apaga ni se bloquea, y cerrar el
+Presentador pide confirmación.
+
 Desde la terminal también puedes indicar la carpeta: `jwmedia /ruta/a/una/carpeta`.
 
 El archivo al aire se ve resaltado en rojo en el árbol. Para volver a controlar un

@@ -9,6 +9,8 @@ use crate::modelo::{Encuadre, Gesto};
 pub struct Reproductor {
     ventana: gtk::Window,
     lienzo: Lienzo,
+    /// Bloqueos vigentes del apagado de la pantalla.
+    bloqueos: Vec<u32>,
 }
 
 impl Reproductor {
@@ -90,7 +92,11 @@ impl Reproductor {
         // En el lienzo y no en la ventana, para no estorbar al botón.
         lienzo.add_controller(clic);
 
-        Self { ventana, lienzo }
+        Self {
+            ventana,
+            lienzo,
+            bloqueos: Vec::new(),
+        }
     }
 
     pub fn abrir(&self) {
@@ -101,6 +107,34 @@ impl Reproductor {
 
     pub fn dibujar(&self, contenido: Option<gdk::Paintable>, encuadre: Encuadre) {
         self.lienzo.mostrar(contenido, encuadre);
+    }
+
+    /// Con `true`, la pantalla no se apaga ni se bloquea hasta que se pase `false`.
+    pub fn mantener_pantalla(&mut self, mantener: bool) {
+        if mantener != self.bloqueos.is_empty() {
+            return;
+        }
+        let app = relm4::main_application();
+        if !mantener {
+            for bloqueo in self.bloqueos.drain(..) {
+                app.uninhibit(bloqueo);
+            }
+            return;
+        }
+        // Se pide por dos vías. Sin ventana lo atiende el escritorio (KDE, GNOME),
+        // aunque el Reproductor no esté a la vista. Con ventana lo atiende el
+        // compositor, que es lo único que hay en otros, como Hyprland.
+        for ventana in [None, Some(&self.ventana)] {
+            let bloqueo = app.inhibit(
+                ventana,
+                gtk::ApplicationInhibitFlags::IDLE,
+                Some("Presentación al aire"),
+            );
+            // Cero significa que esa vía no está disponible.
+            if bloqueo != 0 {
+                self.bloqueos.push(bloqueo);
+            }
+        }
     }
 
     pub fn cambiar_tamano(&self, ancho: i32, alto: i32) {

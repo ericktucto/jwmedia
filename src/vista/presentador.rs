@@ -25,15 +25,42 @@ pub enum Entrada {
     ElegirCarpeta,
     AbrirCarpeta(PathBuf),
     TamanoReproductor(i32, i32),
+    /// Se pidió cerrar la ventana.
+    Cerrar,
+    /// Respuesta a la pregunta de si cerrar con algo al aire.
+    CierreRespondido(bool),
 }
 
 pub struct Presentador {
     controlador: Controlador,
     explorador: Explorador,
     reproductor: Reproductor,
+    ventana: gtk::ApplicationWindow,
+    /// Hay una pregunta de cierre en pantalla.
+    preguntando: bool,
 }
 
 impl Presentador {
+    fn preguntar_cierre(&mut self, medio: &str, sender: ComponentSender<Self>) {
+        self.preguntando = true;
+        // Desde la barra de tareas se puede cerrar una ventana minimizada.
+        self.ventana.present();
+        gtk::AlertDialog::builder()
+            .modal(true)
+            .message("¿Cerrar JW Media?")
+            .detail(format!(
+                "«{medio}» está al aire. Si cierras, dejará de verse en Zoom."
+            ))
+            .buttons(["Cancelar", "Cerrar"])
+            // Ni Intro ni Escape cierran por accidente.
+            .default_button(0)
+            .cancel_button(0)
+            .build()
+            .choose(Some(&self.ventana), gio::Cancellable::NONE, move |boton| {
+                sender.input(Entrada::CierreRespondido(boton == Ok(1)))
+            });
+    }
+
     fn segundos(&self, dato: impl Fn(&crate::medios::Video) -> gst::ClockTime) -> f64 {
         self.controlador
             .video()
@@ -319,6 +346,8 @@ impl SimpleComponent for Presentador {
             controlador: Controlador::nuevo(emisor),
             explorador,
             reproductor,
+            ventana: root.clone(),
+            preguntando: false,
         };
         if let Some(carpeta) = carpeta {
             model.explorador.abrir(&carpeta);
@@ -327,10 +356,10 @@ impl SimpleComponent for Presentador {
         let widgets = view_output!();
 
         model.reproductor.abrir();
-        // Cerrar el Presentador cierra también el Reproductor.
-        root.connect_close_request(|_| {
-            relm4::main_application().quit();
-            glib::Propagation::Proceed
+        let entrada = sender.input_sender().clone();
+        root.connect_close_request(move |_| {
+            entrada.emit(Entrada::Cerrar);
+            glib::Propagation::Stop
         });
         glib::timeout_add_local(Duration::from_millis(200), move || {
             sender.input(Entrada::Tic);
@@ -353,6 +382,7 @@ impl SimpleComponent for Presentador {
                     self.controlador.encuadre_aire(),
                 );
                 let al_aire = self.controlador.estado().al_aire();
+                self.reproductor.mantener_pantalla(al_aire.is_some());
                 self.explorador
                     .marcar_al_aire(al_aire.map(|m| m.ruta.as_path()));
             }
@@ -370,6 +400,18 @@ impl SimpleComponent for Presentador {
             Entrada::AbrirCarpeta(ruta) => self.explorador.abrir(&ruta),
             Entrada::TamanoReproductor(ancho, alto) => {
                 self.reproductor.cambiar_tamano(ancho, alto);
+            }
+            // Cerrar el Presentador cierra también el Reproductor.
+            Entrada::Cerrar => match self.controlador.estado().al_aire().map(Medio::nombre) {
+                Some(_) if self.preguntando => (),
+                Some(medio) => self.preguntar_cierre(&medio, sender),
+                None => relm4::main_application().quit(),
+            },
+            Entrada::CierreRespondido(cerrar) => {
+                self.preguntando = false;
+                if cerrar {
+                    relm4::main_application().quit();
+                }
             }
         }
     }
