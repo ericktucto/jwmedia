@@ -89,7 +89,7 @@ impl Imagen {
     }
 }
 
-fn leer_imagen(ruta: &Path) -> image::ImageResult<gdk::Texture> {
+pub fn leer_imagen(ruta: &Path) -> image::ImageResult<gdk::Texture> {
     let mut lector = ImageReader::open(ruta)?
         .with_guessed_format()?
         .into_decoder()?;

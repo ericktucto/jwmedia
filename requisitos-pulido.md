@@ -26,7 +26,8 @@ Seleccionado y Al aire son independientes: pueden ser el mismo archivo o no.
 ## 3. Reproductor
 
 - R1. Muestra una imagen, un video o nada.
-- R2. El fondo siempre es negro. Sin nada al aire, se ve solo negro.
+- R2. Con algo al aire, el fondo es negro. Sin nada al aire se ve el fondo elegido en
+  la configuración (ver 6): un color o una imagen. Al principio es negro.
 - R3. El contenido se ajusta al máximo tamaño que cabe entero, sin recortar ni
   deformar: si es alto llena el alto, si es ancho llena el ancho.
 - R4. La ventana trabaja en 16:9. **[propuesto]** Se abre en 16:9 y ofrece tamaños
@@ -34,11 +35,13 @@ Seleccionado y Al aire son independientes: pueden ser el mismo archivo o no.
   queda en negro. No lleva barra de título.
 - R5. Un botón de minimizar aparece solo con el ratón encima de la ventana.
   **[propuesto]** No muestra ningún otro control, mensaje ni error.
-- R6. La ventana sigue abierta, en negro, cuando no hay nada al
+- R6. La ventana sigue abierta, con el fondo, cuando no hay nada al
   aire. Si se cerrara, Zoom dejaría de compartir.
-
 - R7. La ventana se mueve arrastrando el contenido. Si la imagen tiene zoom, con
   Ctrl + arrastrar. No debe depender de KDE.
+- R8. Al parar una imagen o un video, y al terminar un video, el contenido se
+  desvanece hasta el fondo en medio segundo; el sonido se corta al instante. Mostrar
+  es inmediato, también durante el desvanecimiento.
 
 ### Zoom de imágenes
 
@@ -60,7 +63,7 @@ Seleccionado y Al aire son independientes: pueden ser el mismo archivo o no.
 - P3. La vista previa es 16:9 y se comporta como el Reproductor (R1 a R3, Z1 a Z4).
 - P4. Botón **Mostrar**: pone al aire el Seleccionado, reemplazando lo que hubiera.
 - P5. Botón **Parar presentación**: detiene lo que está al aire y el Reproductor
-  queda en negro, con la ventana abierta.
+  queda con el fondo, con la ventana abierta.
 - P6. **[propuesto]** Se indica siempre qué archivo está al aire, aunque se haya
   seleccionado otro.
 - P7. Mostrar empieza el video siempre desde el inicio. **[propuesto]** La imagen
@@ -97,7 +100,7 @@ Como el de VS Code.
 - V4. Al volver a seleccionar el archivo que está al aire, se recupera su control
   en el punto donde va, sin reiniciarlo.
 - V5. **[propuesto]** Solo suena lo que está al aire. La vista previa va en silencio.
-- V6. Al terminar un video, el Reproductor queda en negro y no hay nada al aire.
+- V6. Al terminar un video, el Reproductor queda con el fondo y no hay nada al aire.
 - V7. **[propuesto]** Al seleccionar un video que no está al aire, la vista previa
   queda en pausa al inicio.
 
@@ -110,9 +113,22 @@ Como el de VS Code.
 | A | A (video) | Seleccionar B | Vista previa muestra B; A sigue |
 | B | A (video) | Seleccionar A | Vuelve el control de A donde va |
 | B | A | Mostrar | B reemplaza a A |
-| cualquiera | A | Parar | Reproductor en negro; la selección no cambia |
+| cualquiera | A | Parar | Reproductor con el fondo; la selección no cambia |
 
-## 6. Otros **[propuesto]**
+## 6. Configuración
+
+- C1. Un botón del Presentador abre la ventana de configuración. Los cambios se
+  guardan y se aplican al momento.
+- C2. Se guarda en `~/.config/jwmedia/config.toml`. Si falta o tiene un error, se usan
+  los valores iniciales y el error se ve en la ventana de configuración.
+- C3. Fondo del Reproductor: solo un color, o una imagen JPG, PNG o WebP. La imagen se
+  ve entera, y el color elegido llena los bordes que queden libres.
+- C4. La imagen elegida se copia como `~/.config/jwmedia/player.{extensión}` y
+  reemplaza a la anterior, así que la original se puede borrar. Si no se puede abrir,
+  se conserva la anterior.
+- C5. Si la imagen guardada falta o está dañada, se ve el color.
+
+## 7. Otros **[propuesto]**
 
 - O1. Imágenes: JPG, PNG, WebP. Videos: MP4 (H.264/AAC), MKV, WebM.
 - O2. Un archivo dañado muestra el error en el Presentador, nunca en el Reproductor.
@@ -120,10 +136,11 @@ Como el de VS Code.
   confirmación.
 - O4. Cerrar el Reproductor equivale a Parar, y Mostrar lo vuelve a abrir. En Zoom
   hay que compartirlo de nuevo.
-- O5. Mientras hay algo al aire, la pantalla no se apaga ni se bloquea.
+- O5. Mientras hay algo al aire, o el fondo del Reproductor es una imagen, la pantalla
+  no se apaga ni se bloquea.
 - O6. El sonido llega a Zoom con su opción de compartir sonido.
 
-## 7. Tecnología
+## 8. Tecnología
 
 Rust, GTK4 con Relm4 y GStreamer.
 

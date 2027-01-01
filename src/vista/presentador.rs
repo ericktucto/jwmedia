@@ -5,17 +5,21 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gstreamer as gst;
-use relm4::gtk::{self, gio, glib, prelude::*};
+use relm4::gtk::{self, gdk, gio, glib, prelude::*};
 use relm4::{ComponentParts, ComponentSender, RelmWidgetExt, SimpleComponent};
 
+use super::ajustes::{self, Ajuste, Ajustes};
 use super::explorador::Explorador;
 use super::lienzo::Lienzo;
 use super::reproductor::Reproductor;
+use crate::configuracion::{self, Configuracion, TipoFondo};
 use crate::controlador::{Comando, Controlador};
 use crate::modelo::{Gesto, Medio, Tipo};
 
 /// Aumento de cada pulsación de los botones de zoom.
 const PASO_BOTON: f64 = 1.25;
+/// Extensiones que ofrece el selector de la imagen de fondo.
+const IMAGENES: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 
 #[derive(Debug)]
 pub enum Entrada {
@@ -29,6 +33,13 @@ pub enum Entrada {
     Cerrar,
     /// Respuesta a la pregunta de si cerrar con algo al aire.
     CierreRespondido(bool),
+    AbrirAjustes,
+    Ajuste(Ajuste),
+    /// Imagen elegida como fondo, todavía sin copiar.
+    CopiarFondo(PathBuf),
+    /// La imagen de fondo guardada, leída al abrir la aplicación.
+    FondoLeido(Result<Option<gdk::Texture>, String>),
+    FondoCopiado(Result<gdk::Texture, String>),
 }
 
 pub struct Presentador {
@@ -38,9 +49,63 @@ pub struct Presentador {
     ventana: gtk::ApplicationWindow,
     /// Hay una pregunta de cierre en pantalla.
     preguntando: bool,
+    ajustes: Ajustes,
+    configuracion: Configuracion,
+    imagen_fondo: Option<gdk::Texture>,
+    copiando_fondo: bool,
+    error_ajustes: Option<String>,
 }
 
 impl Presentador {
+    /// Lleva la configuración al Reproductor y a la ventana de configuración.
+    fn aplicar_configuracion(&mut self) {
+        let guardado = &self.configuracion.reproductor;
+        let imagen = self.imagen_fondo.as_ref();
+        self.reproductor
+            .poner_fondo(ajustes::fondo(guardado, imagen));
+        self.ajustes.actualizar(
+            guardado,
+            imagen,
+            self.copiando_fondo,
+            self.error_ajustes.as_deref(),
+        );
+    }
+
+    fn guardar_configuracion(&mut self) {
+        let guardado = self.configuracion.guardar(&configuracion::carpeta());
+        self.error_ajustes = guardado.err();
+    }
+
+    fn ajustar(&mut self, ajuste: Ajuste, sender: ComponentSender<Self>) {
+        match ajuste {
+            Ajuste::Fondo(tipo) => self.configuracion.reproductor.fondo = tipo,
+            Ajuste::Color(color) => self.configuracion.reproductor.color = color,
+            Ajuste::ElegirImagen => {
+                let filtro = gtk::FileFilter::new();
+                filtro.set_name(Some("Imágenes JPG, PNG y WebP"));
+                for extension in IMAGENES {
+                    filtro.add_suffix(extension);
+                }
+                gtk::FileDialog::builder()
+                    .title("Elegir imagen de fondo")
+                    .default_filter(&filtro)
+                    .build()
+                    .open(
+                        Some(&self.ajustes.ventana),
+                        gio::Cancellable::NONE,
+                        move |archivo| {
+                            if let Some(ruta) = archivo.ok().and_then(|a| a.path()) {
+                                sender.input(Entrada::CopiarFondo(ruta));
+                            }
+                        },
+                    );
+                return;
+            }
+        }
+        self.guardar_configuracion();
+        self.aplicar_configuracion();
+    }
+
     fn preguntar_cierre(&mut self, medio: &str, sender: ComponentSender<Self>) {
         self.preguntando = true;
         // Desde la barra de tareas se puede cerrar una ventana minimizada.
@@ -96,6 +161,20 @@ impl Presentador {
     }
 }
 
+/// Hace el trabajo sin congelar las ventanas y envía el resultado al Presentador.
+fn en_otro_hilo<T: Send + 'static>(
+    sender: &ComponentSender<Presentador>,
+    trabajo: impl FnOnce() -> Result<T, String> + Send + 'static,
+    entrada: impl FnOnce(Result<T, String>) -> Entrada + 'static,
+) {
+    let sender = sender.clone();
+    glib::spawn_future_local(async move {
+        let resultado = gio::spawn_blocking(trabajo).await;
+        let resultado = resultado.unwrap_or_else(|_| Err("No se pudo leer la imagen".into()));
+        sender.input(entrada(resultado));
+    });
+}
+
 fn reloj(segundos: f64) -> String {
     let s = segundos as u64;
     if s >= 3600 {
@@ -126,6 +205,11 @@ impl SimpleComponent for Presentador {
                     #[watch]
                     set_visible: !model.explorador.vacio(),
                     connect_clicked => Entrada::ElegirCarpeta,
+                },
+                pack_end = &gtk::Button {
+                    set_icon_name: "jw-ajustes-symbolic",
+                    set_tooltip_text: Some("Configuración"),
+                    connect_clicked => Entrada::AbrirAjustes,
                 },
                 pack_end = &gtk::Box {
                     add_css_class: "linked",
@@ -342,13 +426,29 @@ impl SimpleComponent for Presentador {
             entrada.emit(Entrada::Comando(Comando::EncuadrarPrevia(gesto)));
         });
 
-        let model = Self {
+        let entrada = sender.input_sender().clone();
+        let ajustes = Ajustes::nuevo(&root, move |ajuste| entrada.emit(Entrada::Ajuste(ajuste)));
+        let leida = Configuracion::leer(&configuracion::carpeta());
+        let error_ajustes = leida.as_ref().err().cloned();
+
+        let mut model = Self {
             controlador: Controlador::nuevo(emisor),
             explorador,
             reproductor,
             ventana: root.clone(),
             preguntando: false,
+            ajustes,
+            configuracion: leida.unwrap_or_default(),
+            imagen_fondo: None,
+            copiando_fondo: false,
+            error_ajustes,
         };
+        model.aplicar_configuracion();
+        en_otro_hilo(
+            &sender,
+            || configuracion::leer_fondo(&configuracion::carpeta()),
+            Entrada::FondoLeido,
+        );
         if let Some(carpeta) = carpeta {
             model.explorador.abrir(&carpeta);
         }
@@ -378,11 +478,11 @@ impl SimpleComponent for Presentador {
                 }
                 self.controlador.ejecutar(comando);
                 self.reproductor.dibujar(
+                    self.controlador.estado().al_aire().is_some(),
                     self.controlador.paintable_aire(),
                     self.controlador.encuadre_aire(),
                 );
                 let al_aire = self.controlador.estado().al_aire();
-                self.reproductor.mantener_pantalla(al_aire.is_some());
                 self.explorador
                     .marcar_al_aire(al_aire.map(|m| m.ruta.as_path()));
             }
@@ -407,6 +507,38 @@ impl SimpleComponent for Presentador {
                 Some(medio) => self.preguntar_cierre(&medio, sender),
                 None => relm4::main_application().quit(),
             },
+            Entrada::AbrirAjustes => self.ajustes.ventana.present(),
+            Entrada::Ajuste(ajuste) => self.ajustar(ajuste, sender),
+            Entrada::CopiarFondo(ruta) => {
+                self.copiando_fondo = true;
+                self.error_ajustes = None;
+                self.aplicar_configuracion();
+                en_otro_hilo(
+                    &sender,
+                    move || configuracion::cambiar_fondo(&configuracion::carpeta(), &ruta),
+                    Entrada::FondoCopiado,
+                );
+            }
+            Entrada::FondoLeido(leido) => {
+                match leido {
+                    // Si entretanto se eligió otra, vale la otra.
+                    Ok(imagen) => self.imagen_fondo = self.imagen_fondo.take().or(imagen),
+                    Err(error) => self.error_ajustes = Some(error),
+                }
+                self.aplicar_configuracion();
+            }
+            Entrada::FondoCopiado(copiado) => {
+                self.copiando_fondo = false;
+                match copiado {
+                    Ok(imagen) => {
+                        self.imagen_fondo = Some(imagen);
+                        self.configuracion.reproductor.fondo = TipoFondo::Imagen;
+                        self.guardar_configuracion();
+                    }
+                    Err(error) => self.error_ajustes = Some(error),
+                }
+                self.aplicar_configuracion();
+            }
             Entrada::CierreRespondido(cerrar) => {
                 self.preguntando = false;
                 if cerrar {

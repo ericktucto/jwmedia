@@ -1,14 +1,17 @@
-//! Ventana que se comparte en Zoom: solo contenido sobre fondo negro. El botón de
-//! minimizar aparece únicamente con el ratón encima.
+//! Ventana que se comparte en Zoom: solo el contenido o, si no hay nada al aire, el
+//! fondo elegido. El botón de minimizar aparece únicamente con el ratón encima.
 
 use relm4::gtk::{self, gdk, glib, prelude::*};
 
-use super::lienzo::Lienzo;
+use super::lienzo::{Fondo, Lienzo};
 use crate::modelo::{Encuadre, Gesto};
 
 pub struct Reproductor {
     ventana: gtk::Window,
     lienzo: Lienzo,
+    al_aire: bool,
+    /// El fondo es una imagen, no solo un color.
+    fondo_con_imagen: bool,
     /// Bloqueos vigentes del apagado de la pantalla.
     bloqueos: Vec<u32>,
 }
@@ -95,6 +98,8 @@ impl Reproductor {
         Self {
             ventana,
             lienzo,
+            al_aire: false,
+            fondo_con_imagen: false,
             bloqueos: Vec::new(),
         }
     }
@@ -105,12 +110,31 @@ impl Reproductor {
         }
     }
 
-    pub fn dibujar(&self, contenido: Option<gdk::Paintable>, encuadre: Encuadre) {
+    pub fn dibujar(
+        &mut self,
+        al_aire: bool,
+        contenido: Option<gdk::Paintable>,
+        encuadre: Encuadre,
+    ) {
+        self.al_aire = al_aire;
+        self.mantener_pantalla();
+        // Una imagen recién puesta al aire puede estar leyéndose todavía: hasta que
+        // esté lista se queda lo que había.
+        if al_aire && contenido.is_none() {
+            return;
+        }
         self.lienzo.mostrar(contenido, encuadre);
     }
 
-    /// Con `true`, la pantalla no se apaga ni se bloquea hasta que se pase `false`.
-    pub fn mantener_pantalla(&mut self, mantener: bool) {
+    pub fn poner_fondo(&mut self, fondo: Fondo) {
+        self.fondo_con_imagen = fondo.imagen.is_some();
+        self.lienzo.poner_fondo(fondo);
+        self.mantener_pantalla();
+    }
+
+    /// Evita que la pantalla se apague o se bloquee mientras haya algo que ver.
+    fn mantener_pantalla(&mut self) {
+        let mantener = self.al_aire || (self.fondo_con_imagen && self.ventana.is_visible());
         if mantener != self.bloqueos.is_empty() {
             return;
         }
@@ -128,7 +152,7 @@ impl Reproductor {
             let bloqueo = app.inhibit(
                 ventana,
                 gtk::ApplicationInhibitFlags::IDLE,
-                Some("Presentación al aire"),
+                Some("Reproductor en uso"),
             );
             // Cero significa que esa vía no está disponible.
             if bloqueo != 0 {

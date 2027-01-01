@@ -1,3 +1,4 @@
+mod ajustes;
 mod explorador;
 mod lienzo;
 mod presentador;

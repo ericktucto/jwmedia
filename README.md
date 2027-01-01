@@ -7,8 +7,8 @@ Tiene dos ventanas:
 
 - **Presentador:** la que usas tú. Tiene el explorador de archivos, la vista previa
   y los controles.
-- **Reproductor:** la que compartes en Zoom. Solo muestra la imagen o el video sobre
-  fondo negro.
+- **Reproductor:** la que compartes en Zoom. Solo muestra la imagen o el video y,
+  cuando no hay nada al aire, el fondo que elijas.
 
 Lo que eliges en el Presentador no se ve en el Reproductor hasta que pulsas
 **Mostrar**. Así puedes preparar lo siguiente mientras un video sigue al aire.
@@ -22,7 +22,7 @@ Lo que eliges en el Presentador no se ve en el Reproductor hasta que pulsas
 2. En Zoom, comparte solo la ventana «JW Media - Reproductor» y activa la opción de
    compartir sonido.
 3. Elige un archivo en el árbol y pulsa **Mostrar**.
-4. **Parar presentación** deja el Reproductor en negro.
+4. **Parar presentación** desvanece el contenido y deja el fondo.
 
 Mientras hay algo al aire, la pantalla no se apaga ni se bloquea, y cerrar el
 Presentador pide confirmación.
@@ -48,6 +48,24 @@ Ctrl + arrastrar si la imagen tiene zoom.
 - Imágenes: JPG, PNG y WebP.
 - Videos: MP4, M4V, MKV y WebM. Los códecs dependen de los complementos de GStreamer
   instalados.
+
+### Fondo del Reproductor
+
+El botón del engranaje abre la configuración. Ahí eliges lo que se ve cuando no hay
+nada al aire: un color, negro al principio, o una imagen. Con una imagen de fondo, la
+pantalla no se apaga mientras el Reproductor esté abierto.
+
+Todo se guarda en `~/.config/jwmedia/`:
+
+- `config.toml`: la configuración.
+- `player.jpg`, `.png` o `.webp`: una copia de la imagen, así que puedes borrar la
+  original.
+
+```toml
+[reproductor]
+fondo = "imagen"   # o "color"
+color = "#000000"
+```
 
 ## Instalación
 
@@ -92,7 +110,7 @@ Queda instalado para tu usuario, sin `sudo`, y aparece como «JW Media» en el m
 aplicaciones.
 
 - **Actualizar:** `git pull` y otra vez `./instalar.sh`.
-- **Desinstalar:** `./instalar.sh --quitar`.
+- **Desinstalar:** `./instalar.sh --quitar`. Conserva tu configuración.
 
 Si solo quieres el programa, sin acceso en el menú:
 
@@ -111,6 +129,7 @@ cargo test
 |---|---|
 | `src/modelo.rs` | Estado y encuadre de las imágenes, sin GTK ni GStreamer |
 | `src/controlador.rs` | Recibe los comandos de las vistas y cambia el modelo |
+| `src/configuracion.rs` | Lectura y guardado de `~/.config/jwmedia` |
 | `src/medios.rs` | Lectura de imágenes y reproducción de video |
 | `src/vista/` | Ventanas y widgets de GTK4 con Relm4 |
 

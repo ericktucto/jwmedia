@@ -1,3 +1,4 @@
+mod configuracion;
 mod controlador;
 mod medios;
 mod modelo;
