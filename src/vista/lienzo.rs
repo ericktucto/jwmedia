@@ -7,6 +7,8 @@ use std::cell::Cell;
 use relm4::gtk::subclass::prelude::*;
 use relm4::gtk::{self, gdk, glib, graphene, gsk, prelude::*};
 
+use super::texto;
+use crate::configuracion::Tramo;
 use crate::modelo::{Encuadre, Gesto};
 
 /// Aumento por cada paso de la rueda.
@@ -24,6 +26,8 @@ pub struct Fondo {
     pub color: gdk::RGBA,
     pub imagen: Option<gdk::Texture>,
     pub encuadre: Encuadre,
+    /// Va centrado, encima de la imagen.
+    pub texto: Vec<Tramo>,
 }
 
 mod imp {
@@ -96,6 +100,9 @@ mod imp {
                 if let Some(imagen) = &fondo.imagen {
                     self.dibujar(snapshot, imagen.upcast_ref(), fondo.encuadre);
                 }
+                let lienzo = self.obj();
+                let contexto = lienzo.create_pango_context();
+                texto::dibujar(snapshot, &contexto, &fondo.texto, lienzo.area());
             }
         }
 

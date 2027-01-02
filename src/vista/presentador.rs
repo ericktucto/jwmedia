@@ -8,7 +8,7 @@ use gstreamer as gst;
 use relm4::gtk::{self, gdk, gio, glib, prelude::*};
 use relm4::{ComponentParts, ComponentSender, RelmWidgetExt, SimpleComponent};
 
-use super::ajustes::{self, Ajuste, Ajustes};
+use super::ajustes::{self, Ajuste, Ajustes, Borrador};
 use super::explorador::Explorador;
 use super::lienzo::{Lienzo, PASO_BOTON};
 use super::reproductor::Reproductor;
@@ -57,8 +57,7 @@ pub struct Presentador {
     ajustes: Ajustes,
     configuracion: Configuracion,
     imagen_fondo: Option<gdk::Texture>,
-    /// Encuadre del fondo en la ventana de configuración, quizá sin fijar.
-    encuadre_muestra: Encuadre,
+    borrador: Borrador,
     copiando_fondo: bool,
     error_ajustes: Option<String>,
 }
@@ -69,7 +68,7 @@ impl Presentador {
         let guardado = &self.configuracion.reproductor;
         let imagen = self.imagen_fondo.as_ref();
         self.reproductor
-            .poner_fondo(ajustes::fondo(guardado, imagen));
+            .poner_fondo(ajustes::fondo(guardado, &Borrador::de(guardado), imagen));
         self.actualizar_ajustes();
     }
 
@@ -77,7 +76,7 @@ impl Presentador {
         self.ajustes.actualizar(
             &self.configuracion.reproductor,
             self.imagen_fondo.as_ref(),
-            self.encuadre_muestra,
+            &self.borrador,
             self.copiando_fondo,
             self.error_ajustes.as_deref(),
         );
@@ -96,13 +95,23 @@ impl Presentador {
                 let con_imagen = self.configuracion.reproductor.fondo == TipoFondo::Imagen;
                 if let Some(imagen) = self.imagen_fondo.as_ref().filter(|_| con_imagen) {
                     let tamano = (imagen.width() as f64, imagen.height() as f64);
-                    self.encuadre_muestra = self.encuadre_muestra.aplicar(gesto, tamano);
+                    self.borrador.encuadre = self.borrador.encuadre.aplicar(gesto, tamano);
                     self.actualizar_ajustes();
                 }
                 return;
             }
-            Ajuste::FijarEncuadre => {
-                self.configuracion.reproductor.encuadre = self.encuadre_muestra;
+            Ajuste::MostrarTexto(mostrar) => {
+                self.borrador.texto.mostrar = mostrar;
+                return self.actualizar_ajustes();
+            }
+            Ajuste::Escribir(tramos) => {
+                self.borrador.texto.tramos = tramos;
+                return self.actualizar_ajustes();
+            }
+            Ajuste::Fijar => {
+                let Borrador { encuadre, texto } = self.borrador.clone();
+                self.configuracion.reproductor.encuadre = encuadre;
+                self.configuracion.reproductor.texto = texto;
             }
             Ajuste::ElegirImagen => {
                 let filtro = gtk::FileFilter::new();
@@ -475,6 +484,8 @@ impl SimpleComponent for Presentador {
         let leida = Configuracion::leer(&configuracion::carpeta());
         let error_ajustes = leida.as_ref().err().cloned();
 
+        let configuracion = leida.unwrap_or_default();
+
         let mut model = Self {
             controlador: Controlador::nuevo(emisor),
             explorador,
@@ -482,12 +493,14 @@ impl SimpleComponent for Presentador {
             ventana: root.clone(),
             preguntando: false,
             ajustes,
-            configuracion: leida.unwrap_or_default(),
+            borrador: Borrador::de(&configuracion.reproductor),
+            configuracion,
             imagen_fondo: None,
-            encuadre_muestra: Encuadre::de_fondo(),
             copiando_fondo: false,
             error_ajustes,
         };
+        // Primero la ventana: hace falta para evitar que se apague la pantalla.
+        model.reproductor.abrir();
         model.aplicar_configuracion();
         en_otro_hilo(
             &sender,
@@ -500,7 +513,6 @@ impl SimpleComponent for Presentador {
         let explorador = &model.explorador.raiz;
         let widgets = view_output!();
 
-        model.reproductor.abrir();
         let entrada = sender.input_sender().clone();
         root.connect_close_request(move |_| {
             entrada.emit(Entrada::Cerrar(Origen::Presentador));
@@ -547,7 +559,8 @@ impl SimpleComponent for Presentador {
             Entrada::AbrirAjustes => {
                 // Lo que se dejó sin fijar la vez anterior se descarta.
                 if !self.ajustes.ventana.is_visible() {
-                    self.encuadre_muestra = self.configuracion.reproductor.encuadre;
+                    self.borrador = Borrador::de(&self.configuracion.reproductor);
+                    self.ajustes.cargar_texto(&self.borrador);
                     self.actualizar_ajustes();
                 }
                 self.ajustes.ventana.present();
@@ -576,8 +589,8 @@ impl SimpleComponent for Presentador {
                 match copiado {
                     Ok(imagen) => {
                         self.imagen_fondo = Some(imagen);
-                        self.encuadre_muestra = Encuadre::de_fondo();
-                        self.configuracion.reproductor.encuadre = self.encuadre_muestra;
+                        self.borrador.encuadre = Encuadre::de_fondo();
+                        self.configuracion.reproductor.encuadre = self.borrador.encuadre;
                         self.configuracion.reproductor.fondo = TipoFondo::Imagen;
                         self.guardar_configuracion();
                     }

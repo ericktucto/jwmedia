@@ -27,7 +27,8 @@ Seleccionado y Al aire son independientes: pueden ser el mismo archivo o no.
 
 - R1. Muestra una imagen, un video o nada.
 - R2. Con algo al aire, el fondo es negro. Sin nada al aire se ve el fondo elegido en
-  la configuración (ver 6): un color o una imagen. Al principio es negro.
+  la configuración (ver 6): un color o una imagen, con o sin texto. Al principio es
+  negro.
 - R3. El contenido se ajusta al máximo tamaño que cabe entero, sin recortar ni
   deformar: si es alto llena el alto, si es ancho llena el ancho.
 - R4. La ventana trabaja en 16:9. **[propuesto]** Se abre en 16:9 y ofrece tamaños
@@ -130,8 +131,12 @@ Como el de VS Code.
 - C6. En la muestra de la configuración, la imagen de fondo admite zoom y se mueve
   arrastrándola. A diferencia de lo que se presenta, puede alejarse hasta el 10 % y
   colocarse en cualquier parte de la ventana, sin salirse. El Reproductor no cambia
-  hasta pulsar **Fijar**, que también lo guarda. Lo que no se fija se descarta al cerrar.
+  hasta pulsar **Fijar**, que también lo guarda.
 - C7. En el Reproductor el fondo está fijo: ni la rueda ni arrastrar lo cambian.
+- C8. Encima del color o de la imagen puede ir un texto centrado. Tipografía, tamaño,
+  color, negrita, cursiva y subrayado se aplican a lo seleccionado o, sin selección, a
+  lo que se escriba después. Si no cabe, se reduce. También hay que fijarlo.
+- C9. Al cerrar la configuración con cambios sin fijar, pregunta si fijarlos.
 
 ## 7. Otros **[propuesto]**
 
@@ -141,8 +146,8 @@ Como el de VS Code.
   hay algo al aire; cerrar el Reproductor la pide siempre.
 - O4. Mientras se pide la confirmación, las dos ventanas están bloqueadas y lo que
   esté al aire sigue.
-- O5. Mientras hay algo al aire, o el fondo del Reproductor es una imagen, la pantalla
-  no se apaga ni se bloquea.
+- O5. Mientras hay algo al aire, o el fondo del Reproductor tiene imagen o texto, la
+  pantalla no se apaga ni se bloquea.
 - O6. El sonido llega a Zoom con su opción de compartir sonido.
 
 ## 8. Tecnología

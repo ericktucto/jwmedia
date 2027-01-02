@@ -10,8 +10,8 @@ pub struct Reproductor {
     ventana: gtk::Window,
     lienzo: Lienzo,
     al_aire: bool,
-    /// El fondo es una imagen, no solo un color.
-    fondo_con_imagen: bool,
+    /// El fondo tiene una imagen o texto, no solo un color.
+    fondo_con_contenido: bool,
     /// Bloqueos vigentes del apagado de la pantalla.
     bloqueos: Vec<u32>,
 }
@@ -99,7 +99,7 @@ impl Reproductor {
             ventana,
             lienzo,
             al_aire: false,
-            fondo_con_imagen: false,
+            fondo_con_contenido: false,
             bloqueos: Vec::new(),
         }
     }
@@ -129,14 +129,14 @@ impl Reproductor {
     }
 
     pub fn poner_fondo(&mut self, fondo: Fondo) {
-        self.fondo_con_imagen = fondo.imagen.is_some();
+        self.fondo_con_contenido = fondo.imagen.is_some() || !fondo.texto.is_empty();
         self.lienzo.poner_fondo(fondo);
         self.mantener_pantalla();
     }
 
     /// Evita que la pantalla se apague o se bloquee mientras haya algo que ver.
     fn mantener_pantalla(&mut self) {
-        let mantener = self.al_aire || self.fondo_con_imagen;
+        let mantener = self.al_aire || self.fondo_con_contenido;
         if mantener != self.bloqueos.is_empty() {
             return;
         }

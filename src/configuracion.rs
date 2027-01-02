@@ -4,6 +4,7 @@
 use std::fmt;
 use std::fs;
 use std::io::ErrorKind;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use relm4::gtk::{gdk, glib};
@@ -14,6 +15,8 @@ use crate::modelo::{Encuadre, Tipo};
 
 const ARCHIVO: &str = "config.toml";
 const IMAGEN: &str = "player";
+/// Tamaños de letra admitidos.
+pub const TAMANOS: RangeInclusive<u32> = 8..=300;
 const DANADA: &str = "La imagen está dañada o no es JPG, PNG ni WebP";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -31,6 +34,7 @@ pub struct Reproductor {
     pub color: Color,
     /// Parte de la imagen de fondo que se ve.
     pub encuadre: Encuadre,
+    pub texto: Texto,
 }
 
 impl Default for Reproductor {
@@ -39,6 +43,60 @@ impl Default for Reproductor {
             fondo: TipoFondo::default(),
             color: Color::default(),
             encuadre: Encuadre::de_fondo(),
+            texto: Texto::default(),
+        }
+    }
+}
+
+/// Texto centrado que se ve encima del color o de la imagen.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Texto {
+    pub mostrar: bool,
+    pub tramos: Vec<Tramo>,
+}
+
+/// Parte del texto con un mismo formato.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tramo {
+    pub texto: String,
+    #[serde(flatten)]
+    pub formato: Formato,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Formato {
+    pub fuente: String,
+    /// Alto de la letra en píxeles cuando el Reproductor mide 960×540. En otros
+    /// tamaños cambia en la misma proporción.
+    pub tamano: u32,
+    pub color: Color,
+    pub negrita: bool,
+    pub cursiva: bool,
+    pub subrayado: bool,
+}
+
+impl Default for Formato {
+    fn default() -> Self {
+        Self {
+            fuente: "Sans".into(),
+            tamano: 48,
+            color: Color([255, 255, 255]),
+            negrita: false,
+            cursiva: false,
+            subrayado: false,
+        }
+    }
+}
+
+impl Reproductor {
+    /// Lleva a los límites lo que se haya editado a mano.
+    fn corregir(&mut self) {
+        self.encuadre = self.encuadre.corregido_para_fondo();
+        for tramo in &mut self.texto.tramos {
+            let tamano = &mut tramo.formato.tamano;
+            *tamano = (*tamano).clamp(*TAMANOS.start(), *TAMANOS.end());
         }
     }
 }
@@ -94,7 +152,7 @@ impl Configuracion {
         match fs::read_to_string(carpeta.join(ARCHIVO)) {
             Ok(texto) => {
                 let mut leida: Self = toml::from_str(&texto).map_err(|e| error(&e.message()))?;
-                leida.reproductor.encuadre = leida.reproductor.encuadre.corregido_para_fondo();
+                leida.reproductor.corregir();
                 Ok(leida)
             }
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(Self::default()),
@@ -219,16 +277,37 @@ mod tests {
                 fondo: TipoFondo::Imagen,
                 color: Color([26, 43, 60]),
                 encuadre: Encuadre::de_fondo(),
+                texto: Texto {
+                    mostrar: true,
+                    tramos: vec![
+                        Tramo {
+                            texto: "Texto «del año»\n".into(),
+                            formato: Formato::default(),
+                        },
+                        Tramo {
+                            texto: "Isaías 30:15".into(),
+                            formato: Formato {
+                                fuente: "Serif".into(),
+                                tamano: 32,
+                                color: Color([255, 204, 0]),
+                                cursiva: true,
+                                ..Formato::default()
+                            },
+                        },
+                    ],
+                },
             },
         };
         c.guardar(&carpeta).unwrap();
         assert_eq!(Configuracion::leer(&carpeta).unwrap(), c);
         let texto = fs::read_to_string(carpeta.join(ARCHIVO)).unwrap();
-        assert_eq!(
-            texto,
-            "[reproductor]\nfondo = \"imagen\"\ncolor = \"#1a2b3c\"\n\n\
-             [reproductor.encuadre]\nzoom = 1.0\ncentro = [0.5, 0.5]\n"
-        );
+        for parte in [
+            "fondo = \"imagen\"",
+            "color = \"#1a2b3c\"",
+            "cursiva = true",
+        ] {
+            assert!(texto.contains(parte), "falta {parte} en:\n{texto}");
+        }
     }
 
     #[test]
@@ -261,6 +340,19 @@ mod tests {
         assert_eq!(leer("zoom = 0").zoom(), 0.1);
         assert_eq!(leer("zoom = nan"), Encuadre::de_fondo());
         assert_eq!(leer("zoom = 2\ncentro = [inf, 0.5]"), Encuadre::de_fondo());
+    }
+
+    #[test]
+    fn un_tramo_solo_necesita_el_texto() {
+        let t = Temporal::nueva("tramo");
+        let texto = "[[reproductor.texto.tramos]]\ntexto = \"Hola\"\n\
+                     [[reproductor.texto.tramos]]\ntexto = \"!\"\ntamano = 9999\n";
+        fs::write(t.0.join(ARCHIVO), texto).unwrap();
+        let c = Configuracion::leer(&t.0).unwrap().reproductor.texto;
+        assert!(!c.mostrar);
+        assert_eq!(c.tramos[0].texto, "Hola");
+        assert_eq!(c.tramos[0].formato, Formato::default());
+        assert_eq!(c.tramos[1].formato.tamano, *TAMANOS.end());
     }
 
     #[test]

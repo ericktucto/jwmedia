@@ -54,12 +54,19 @@ Ctrl + arrastrar si la imagen tiene zoom.
 ### Fondo del Reproductor
 
 El botón del engranaje abre la configuración. Ahí eliges lo que se ve cuando no hay
-nada al aire: un color, negro al principio, o una imagen. Con una imagen de fondo, la
-pantalla no se apaga mientras la app esté abierta.
+nada al aire: un color, negro al principio, o una imagen, y encima un texto si quieres.
+Con imagen o texto, la pantalla no se apaga mientras la app esté abierta.
 
 Para acercar o alejar la imagen de fondo, usa la rueda o los botones sobre la
 muestra, y arrástrala para colocarla. Si queda más pequeña que la ventana, el color
-elegido llena el resto. El Reproductor no cambia hasta que pulsas **Fijar**.
+elegido llena el resto.
+
+Con **Mostrar texto** escribes un texto centrado. Selecciona una parte para cambiarle la
+tipografía, el tamaño, el color, la negrita (Ctrl+B), la cursiva (Ctrl+I) o el subrayado
+(Ctrl+U).
+
+La imagen colocada y el texto se ven en la muestra, y no pasan al Reproductor hasta que
+pulsas **Fijar**.
 
 Todo se guarda en `~/.config/jwmedia/`:
 

@@ -1,14 +1,15 @@
 //! Ventana de configuración. Los cambios se aplican al momento, salvo el encuadre de
-//! la imagen: se prepara en la muestra y llega al Reproductor al fijarlo.
+//! la imagen y el texto: se preparan en la muestra y llegan al Reproductor al fijarlos.
 
 use std::cell::Cell;
 use std::rc::Rc;
 
 use relm4::RelmWidgetExt;
-use relm4::gtk::{self, gdk, prelude::*};
+use relm4::gtk::{self, gdk, gio, glib, prelude::*};
 
+use super::editor::Editor;
 use super::lienzo::{Fondo, Lienzo, PASO_BOTON};
-use crate::configuracion::{Color, Reproductor, TipoFondo};
+use crate::configuracion::{Color, Reproductor, Texto, TipoFondo, Tramo};
 use crate::modelo::{Encuadre, Gesto};
 
 #[derive(Debug)]
@@ -18,7 +19,26 @@ pub enum Ajuste {
     ElegirImagen,
     /// Zoom o desplazamiento de la imagen en la muestra.
     Encuadrar(Gesto),
-    FijarEncuadre,
+    MostrarTexto(bool),
+    Escribir(Vec<Tramo>),
+    /// Pasa el borrador al Reproductor.
+    Fijar,
+}
+
+/// Lo que se ve en la muestra y quizá no se ha fijado.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Borrador {
+    pub encuadre: Encuadre,
+    pub texto: Texto,
+}
+
+impl Borrador {
+    pub fn de(guardado: &Reproductor) -> Self {
+        Self {
+            encuadre: guardado.encuadre,
+            texto: guardado.texto.clone(),
+        }
+    }
 }
 
 pub struct Ajustes {
@@ -32,7 +52,12 @@ pub struct Ajustes {
     alejar: gtk::Button,
     porcentaje: gtk::Label,
     ajustar: gtk::Button,
+    con_texto: gtk::CheckButton,
+    editor: Editor,
+    sin_fijar: gtk::Label,
     fijar: gtk::Button,
+    /// Hay cambios sin fijar.
+    pendiente: Rc<Cell<bool>>,
     error: gtk::Label,
     /// Mientras la app pone los valores, los controles no avisan.
     actualizando: Rc<Cell<bool>>,
@@ -95,14 +120,30 @@ impl Ajustes {
         });
         let fijar = gtk::Button::builder()
             .label("Fijar")
-            .tooltip_text("Usar este encuadre en el Reproductor")
-            .hexpand(true)
-            .halign(gtk::Align::End)
+            .tooltip_text("Pasar lo que se ve en la muestra al Reproductor")
             .css_classes(["suggested-action"])
             .build();
         fijar.connect_clicked({
             let avisar = avisar.clone();
-            move |_| avisar(Ajuste::FijarEncuadre)
+            move |_| avisar(Ajuste::Fijar)
+        });
+        let sin_fijar = gtk::Label::builder()
+            .hexpand(true)
+            .xalign(0.0)
+            .css_classes(["dim-label"])
+            .build();
+        let fila_fijar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        fila_fijar.append(&sin_fijar);
+        fila_fijar.append(&fijar);
+
+        let con_texto = gtk::CheckButton::with_label("Mostrar texto");
+        con_texto.connect_toggled({
+            let avisar = avisar.clone();
+            move |casilla| avisar(Ajuste::MostrarTexto(casilla.is_active()))
+        });
+        let editor = Editor::nuevo({
+            let avisar = avisar.clone();
+            move |tramos| avisar(Ajuste::Escribir(tramos))
         });
         let controles = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         controles.set_tooltip_text(Some(
@@ -112,7 +153,6 @@ impl Ajustes {
         controles.append(&porcentaje);
         controles.append(&acercar);
         controles.append(&ajustar);
-        controles.append(&fijar);
 
         let con_color = gtk::CheckButton::with_label("Solo color");
         let con_imagen = gtk::CheckButton::with_label("Imagen");
@@ -143,7 +183,10 @@ impl Ajustes {
             move |boton| avisar(Ajuste::Color(a_color(&boton.rgba())))
         });
         let elegir = gtk::Button::with_label("Elegir imagen…");
-        elegir.connect_clicked(move |_| avisar(Ajuste::ElegirImagen));
+        elegir.connect_clicked({
+            let avisar = avisar.clone();
+            move |_| avisar(Ajuste::ElegirImagen)
+        });
 
         let fila_color = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         fila_color.append(&con_color);
@@ -168,7 +211,10 @@ impl Ajustes {
         caja.append(&controles);
         caja.append(&fila_color);
         caja.append(&fila_imagen);
+        caja.append(&con_texto);
+        caja.append(&editor.raiz);
         caja.append(&error);
+        caja.append(&fila_fijar);
 
         let barra = gtk::HeaderBar::builder()
             .decoration_layout(":close")
@@ -178,9 +224,20 @@ impl Ajustes {
             .transient_for(principal)
             .titlebar(&barra)
             .resizable(false)
-            .hide_on_close(true)
             .child(&caja)
             .build();
+        let pendiente = Rc::new(Cell::new(false));
+        ventana.connect_close_request({
+            let pendiente = pendiente.clone();
+            move |ventana| {
+                if pendiente.get() {
+                    preguntar_si_fijar(ventana, avisar.clone());
+                } else {
+                    ventana.set_visible(false);
+                }
+                glib::Propagation::Stop
+            }
+        });
         let teclas = gtk::ShortcutController::new();
         teclas.add_shortcut(gtk::Shortcut::new(
             gtk::ShortcutTrigger::parse_string("Escape"),
@@ -199,19 +256,27 @@ impl Ajustes {
             alejar,
             porcentaje,
             ajustar,
+            con_texto,
+            editor,
+            sin_fijar,
             fijar,
+            pendiente,
             error,
             actualizando,
         }
     }
 
-    /// `encuadre` es el de la muestra, que puede estar sin fijar. `ocupado` indica que
-    /// se está copiando una imagen.
+    /// Pone en el editor el texto del borrador. Al escribir no hace falta: ya lo tiene.
+    pub fn cargar_texto(&self, borrador: &Borrador) {
+        self.editor.cargar(&borrador.texto.tramos);
+    }
+
+    /// `ocupado` indica que se está copiando una imagen.
     pub fn actualizar(
         &self,
         guardado: &Reproductor,
         imagen: Option<&gdk::Texture>,
-        encuadre: Encuadre,
+        borrador: &Borrador,
         ocupado: bool,
         error: Option<&str>,
     ) {
@@ -227,16 +292,22 @@ impl Ajustes {
         self.error.set_visible(error.is_some());
         self.error.set_label(error.unwrap_or_default());
 
+        let encuadre = borrador.encuadre;
         self.controles.set_sensitive(usa_imagen);
         self.alejar.set_sensitive(encuadre.puede_alejar());
         self.ajustar.set_sensitive(encuadre != Encuadre::de_fondo());
         self.porcentaje
             .set_label(&format!("{:.0} %", encuadre.zoom() * 100.0));
-        self.fijar.set_sensitive(encuadre != guardado.encuadre);
-        self.muestra.poner_fondo(Fondo {
-            encuadre,
-            ..fondo(guardado, imagen)
-        });
+        self.con_texto.set_active(borrador.texto.mostrar);
+        self.editor.raiz.set_visible(borrador.texto.mostrar);
+        self.editor.poner_color_de_fondo(guardado.color);
+
+        let pendiente = *borrador != Borrador::de(guardado);
+        self.pendiente.set(pendiente);
+        self.fijar.set_sensitive(pendiente);
+        self.sin_fijar
+            .set_label(if pendiente { "Cambios sin fijar" } else { "" });
+        self.muestra.poner_fondo(fondo(guardado, borrador, imagen));
         // Sin contenido, el encuadre solo le dice al lienzo si se puede arrastrar.
         let arrastrable = if usa_imagen {
             encuadre
@@ -248,22 +319,49 @@ impl Ajustes {
     }
 }
 
-/// Lo que debe dibujarse según lo guardado. Si falta la imagen, queda el color.
-pub fn fondo(guardado: &Reproductor, imagen: Option<&gdk::Texture>) -> Fondo {
+/// Al cerrar con cambios sin fijar, para no perder lo escrito.
+fn preguntar_si_fijar(ventana: &gtk::Window, avisar: impl Fn(Ajuste) + 'static) {
+    let dialogo = gtk::AlertDialog::builder()
+        .modal(true)
+        .message("¿Fijar los cambios?")
+        .detail("Lo que ves en la muestra todavía no está en el Reproductor.")
+        .buttons(["Seguir editando", "Descartar", "Fijar"])
+        .default_button(2)
+        .cancel_button(0)
+        .build();
+    let configuracion = ventana.clone();
+    dialogo.choose(Some(ventana), gio::Cancellable::NONE, move |boton| {
+        if boton == Ok(2) {
+            avisar(Ajuste::Fijar);
+        }
+        // Lo que no se fija se descarta al volver a abrirla.
+        if matches!(boton, Ok(1 | 2)) {
+            configuracion.set_visible(false);
+        }
+    });
+}
+
+/// Lo que debe dibujarse. Si falta la imagen, queda el color.
+pub fn fondo(guardado: &Reproductor, borrador: &Borrador, imagen: Option<&gdk::Texture>) -> Fondo {
     Fondo {
         color: a_rgba(guardado.color),
         imagen: imagen
             .filter(|_| guardado.fondo == TipoFondo::Imagen)
             .cloned(),
-        encuadre: guardado.encuadre,
+        encuadre: borrador.encuadre,
+        texto: if borrador.texto.mostrar {
+            borrador.texto.tramos.clone()
+        } else {
+            Vec::new()
+        },
     }
 }
 
-fn a_color(rgba: &gdk::RGBA) -> Color {
+pub fn a_color(rgba: &gdk::RGBA) -> Color {
     Color([rgba.red(), rgba.green(), rgba.blue()].map(|c| (c * 255.0).round() as u8))
 }
 
-fn a_rgba(color: Color) -> gdk::RGBA {
+pub fn a_rgba(color: Color) -> gdk::RGBA {
     let [r, g, b] = color.0.map(|c| f32::from(c) / 255.0);
     gdk::RGBA::new(r, g, b, 1.0)
 }
