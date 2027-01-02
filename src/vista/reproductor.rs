@@ -44,8 +44,8 @@ impl Reproductor {
             .build();
         ventana.add_css_class("reproductor");
 
-        ventana.connect_close_request(move |ventana| {
-            ventana.set_visible(false);
+        // No se cierra sola: eso lo decide el Presentador para las dos ventanas.
+        ventana.connect_close_request(move |_| {
             al_cerrar();
             glib::Propagation::Stop
         });
@@ -105,9 +105,11 @@ impl Reproductor {
     }
 
     pub fn abrir(&self) {
-        if !self.ventana.is_visible() {
-            self.ventana.present();
-        }
+        self.ventana.present();
+    }
+
+    pub fn ventana(&self) -> &gtk::Window {
+        &self.ventana
     }
 
     pub fn dibujar(
@@ -134,7 +136,7 @@ impl Reproductor {
 
     /// Evita que la pantalla se apague o se bloquee mientras haya algo que ver.
     fn mantener_pantalla(&mut self) {
-        let mantener = self.al_aire || (self.fondo_con_imagen && self.ventana.is_visible());
+        let mantener = self.al_aire || self.fondo_con_imagen;
         if mantener != self.bloqueos.is_empty() {
             return;
         }

@@ -170,8 +170,7 @@ impl Lienzo {
         let anterior = imp.ultimo.take();
         self.cortar_desvanecido();
         if contenido.is_none() {
-            // Oculta no avanza la animación, y se vería al volver a abrirla.
-            let animar = imp.fondo.borrow().is_some() && self.is_mapped();
+            let animar = imp.fondo.borrow().is_some();
             if let Some(nodo) = anterior.filter(|_| animar) {
                 self.desvanecer(nodo);
             }

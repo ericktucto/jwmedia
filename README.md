@@ -24,8 +24,10 @@ Lo que eliges en el Presentador no se ve en el Reproductor hasta que pulsas
 3. Elige un archivo en el árbol y pulsa **Mostrar**.
 4. **Parar presentación** desvanece el contenido y deja el fondo.
 
-Mientras hay algo al aire, la pantalla no se apaga ni se bloquea, y cerrar el
-Presentador pide confirmación.
+Mientras hay algo al aire, la pantalla no se apaga ni se bloquea.
+
+Las dos ventanas se cierran juntas. La app pide confirmación si hay algo al aire o si
+cierras el Reproductor, para no cortar por accidente lo que compartes en Zoom.
 
 Desde la terminal también puedes indicar la carpeta: `jwmedia /ruta/a/una/carpeta`.
 
@@ -53,7 +55,7 @@ Ctrl + arrastrar si la imagen tiene zoom.
 
 El botón del engranaje abre la configuración. Ahí eliges lo que se ve cuando no hay
 nada al aire: un color, negro al principio, o una imagen. Con una imagen de fondo, la
-pantalla no se apaga mientras el Reproductor esté abierto.
+pantalla no se apaga mientras la app esté abierta.
 
 Para acercar o alejar la imagen de fondo, usa la rueda o los botones sobre la
 muestra, y arrástrala para colocarla. Si queda más pequeña que la ventana, el color

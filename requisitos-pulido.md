@@ -137,10 +137,10 @@ Como el de VS Code.
 
 - O1. Imágenes: JPG, PNG, WebP. Videos: MP4 (H.264/AAC), MKV, WebM.
 - O2. Un archivo dañado muestra el error en el Presentador, nunca en el Reproductor.
-- O3. Cerrar el Presentador cierra la aplicación. Si hay algo al aire, pide
-  confirmación.
-- O4. Cerrar el Reproductor equivale a Parar, y Mostrar lo vuelve a abrir. En Zoom
-  hay que compartirlo de nuevo.
+- O3. Las dos ventanas se cierran juntas. Cerrar el Presentador pide confirmación si
+  hay algo al aire; cerrar el Reproductor la pide siempre.
+- O4. Mientras se pide la confirmación, las dos ventanas están bloqueadas y lo que
+  esté al aire sigue.
 - O5. Mientras hay algo al aire, o el fondo del Reproductor es una imagen, la pantalla
   no se apaga ni se bloquea.
 - O6. El sonido llega a Zoom con su opción de compartir sonido.

@@ -27,9 +27,9 @@ pub enum Entrada {
     ElegirCarpeta,
     AbrirCarpeta(PathBuf),
     TamanoReproductor(i32, i32),
-    /// Se pidió cerrar la ventana.
-    Cerrar,
-    /// Respuesta a la pregunta de si cerrar con algo al aire.
+    /// Se pidió cerrar una de las dos ventanas.
+    Cerrar(Origen),
+    /// Respuesta a la pregunta de si cerrar la aplicación.
     CierreRespondido(bool),
     AbrirAjustes,
     Ajuste(Ajuste),
@@ -38,6 +38,13 @@ pub enum Entrada {
     /// La imagen de fondo guardada, leída al abrir la aplicación.
     FondoLeido(Result<Option<gdk::Texture>, String>),
     FondoCopiado(Result<gdk::Texture, String>),
+}
+
+/// Ventana que se intentó cerrar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origen {
+    Presentador,
+    Reproductor,
 }
 
 pub struct Presentador {
@@ -123,22 +130,42 @@ impl Presentador {
         self.aplicar_configuracion();
     }
 
-    fn preguntar_cierre(&mut self, medio: &str, sender: ComponentSender<Self>) {
+    /// Las dos ventanas se cierran juntas. Desde el Reproductor se pregunta siempre,
+    /// porque cerrarlo corta lo que se comparte en Zoom.
+    fn cerrar(&mut self, origen: Origen, sender: ComponentSender<Self>) {
+        if self.preguntando {
+            return;
+        }
+        let detalle = match self.controlador.estado().al_aire() {
+            Some(medio) => format!(
+                "«{}» está al aire. Se cerrarán las dos ventanas y dejará de verse en Zoom.",
+                medio.nombre()
+            ),
+            None if origen == Origen::Reproductor => {
+                "Se cerrarán las dos ventanas y Zoom dejará de compartir el Reproductor.".into()
+            }
+            None => return relm4::main_application().quit(),
+        };
         self.preguntando = true;
-        // Desde la barra de tareas se puede cerrar una ventana minimizada.
-        self.ventana.present();
+        // Sobre el Presentador, para no tapar lo que se comparte. Si está minimizado,
+        // la pregunta no se vería ahí.
+        let encima: &gtk::Window = if self.ventana.is_suspended() {
+            self.reproductor.ventana()
+        } else {
+            self.ventana.upcast_ref()
+        };
+        encima.present();
         gtk::AlertDialog::builder()
+            // Bloquea también las demás ventanas de la aplicación.
             .modal(true)
             .message("¿Cerrar JW Media?")
-            .detail(format!(
-                "«{medio}» está al aire. Si cierras, dejará de verse en Zoom."
-            ))
+            .detail(detalle)
             .buttons(["Cancelar", "Cerrar"])
             // Ni Intro ni Escape cierran por accidente.
             .default_button(0)
             .cancel_button(0)
             .build()
-            .choose(Some(&self.ventana), gio::Cancellable::NONE, move |boton| {
+            .choose(Some(encima), gio::Cancellable::NONE, move |boton| {
                 sender.input(Entrada::CierreRespondido(boton == Ok(1)))
             });
     }
@@ -435,7 +462,7 @@ impl SimpleComponent for Presentador {
         let entrada = sender.input_sender().clone();
         let gestos = entrada.clone();
         let reproductor = Reproductor::nuevo(
-            move || entrada.emit(Entrada::Comando(Comando::Parar)),
+            move || entrada.emit(Entrada::Cerrar(Origen::Reproductor)),
             move |gesto| gestos.emit(Entrada::Comando(Comando::EncuadrarAire(gesto))),
         );
         let entrada = sender.input_sender().clone();
@@ -476,7 +503,7 @@ impl SimpleComponent for Presentador {
         model.reproductor.abrir();
         let entrada = sender.input_sender().clone();
         root.connect_close_request(move |_| {
-            entrada.emit(Entrada::Cerrar);
+            entrada.emit(Entrada::Cerrar(Origen::Presentador));
             glib::Propagation::Stop
         });
         glib::timeout_add_local(Duration::from_millis(200), move || {
@@ -491,9 +518,6 @@ impl SimpleComponent for Presentador {
         match entrada {
             Entrada::Tic => (),
             Entrada::Comando(comando) => {
-                if matches!(comando, Comando::Mostrar) {
-                    self.reproductor.abrir();
-                }
                 self.controlador.ejecutar(comando);
                 self.reproductor.dibujar(
                     self.controlador.estado().al_aire().is_some(),
@@ -519,12 +543,7 @@ impl SimpleComponent for Presentador {
             Entrada::TamanoReproductor(ancho, alto) => {
                 self.reproductor.cambiar_tamano(ancho, alto);
             }
-            // Cerrar el Presentador cierra también el Reproductor.
-            Entrada::Cerrar => match self.controlador.estado().al_aire().map(Medio::nombre) {
-                Some(_) if self.preguntando => (),
-                Some(medio) => self.preguntar_cierre(&medio, sender),
-                None => relm4::main_application().quit(),
-            },
+            Entrada::Cerrar(origen) => self.cerrar(origen, sender),
             Entrada::AbrirAjustes => {
                 // Lo que se dejó sin fijar la vez anterior se descarta.
                 if !self.ajustes.ventana.is_visible() {
