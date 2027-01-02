@@ -106,7 +106,7 @@ impl Ajustes {
         });
         let controles = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         controles.set_tooltip_text(Some(
-            "La rueda acerca y aleja la imagen; con zoom, se mueve arrastrándola",
+            "La rueda acerca y aleja la imagen, y se mueve arrastrándola",
         ));
         controles.append(&alejar);
         controles.append(&porcentaje);
@@ -227,10 +227,9 @@ impl Ajustes {
         self.error.set_visible(error.is_some());
         self.error.set_label(error.unwrap_or_default());
 
-        let ampliado = encuadre.zoom() > 1.0;
         self.controles.set_sensitive(usa_imagen);
-        self.alejar.set_sensitive(ampliado);
-        self.ajustar.set_sensitive(ampliado);
+        self.alejar.set_sensitive(encuadre.puede_alejar());
+        self.ajustar.set_sensitive(encuadre != Encuadre::de_fondo());
         self.porcentaje
             .set_label(&format!("{:.0} %", encuadre.zoom() * 100.0));
         self.fijar.set_sensitive(encuadre != guardado.encuadre);

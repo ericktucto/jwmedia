@@ -77,7 +77,7 @@ impl Reproductor {
             let con_ctrl = gesto
                 .current_event_state()
                 .contains(gdk::ModifierType::CONTROL_MASK);
-            if lienzo.is_some_and(|l| l.ampliado()) && !con_ctrl {
+            if lienzo.is_some_and(|l| l.se_mueve()) && !con_ctrl {
                 return;
             }
             // Para que el mismo arrastre no mueva también la imagen.

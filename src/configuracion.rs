@@ -23,7 +23,7 @@ pub struct Configuracion {
 }
 
 /// Lo que se ve en el Reproductor cuando no hay nada al aire.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Reproductor {
     pub fondo: TipoFondo,
@@ -31,6 +31,16 @@ pub struct Reproductor {
     pub color: Color,
     /// Parte de la imagen de fondo que se ve.
     pub encuadre: Encuadre,
+}
+
+impl Default for Reproductor {
+    fn default() -> Self {
+        Self {
+            fondo: TipoFondo::default(),
+            color: Color::default(),
+            encuadre: Encuadre::de_fondo(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,7 +94,7 @@ impl Configuracion {
         match fs::read_to_string(carpeta.join(ARCHIVO)) {
             Ok(texto) => {
                 let mut leida: Self = toml::from_str(&texto).map_err(|e| error(&e.message()))?;
-                leida.reproductor.encuadre = leida.reproductor.encuadre.corregido();
+                leida.reproductor.encuadre = leida.reproductor.encuadre.corregido_para_fondo();
                 Ok(leida)
             }
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(Self::default()),
@@ -208,7 +218,7 @@ mod tests {
             reproductor: Reproductor {
                 fondo: TipoFondo::Imagen,
                 color: Color([26, 43, 60]),
-                encuadre: Encuadre::default(),
+                encuadre: Encuadre::de_fondo(),
             },
         };
         c.guardar(&carpeta).unwrap();
@@ -247,9 +257,10 @@ mod tests {
         };
         assert_eq!(leer("zoom = 2").zoom(), 2.0);
         assert_eq!(leer("zoom = 100").zoom(), 8.0);
-        assert_eq!(leer("zoom = 0.1").zoom(), 1.0);
-        assert_eq!(leer("zoom = nan"), Encuadre::default());
-        assert_eq!(leer("zoom = 2\ncentro = [inf, 0.5]"), Encuadre::default());
+        assert_eq!(leer("zoom = 0.5").zoom(), 0.5);
+        assert_eq!(leer("zoom = 0").zoom(), 0.1);
+        assert_eq!(leer("zoom = nan"), Encuadre::de_fondo());
+        assert_eq!(leer("zoom = 2\ncentro = [inf, 0.5]"), Encuadre::de_fondo());
     }
 
     #[test]

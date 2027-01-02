@@ -160,7 +160,7 @@ impl Lienzo {
     pub fn mostrar(&self, contenido: Option<gdk::Paintable>, encuadre: Encuadre) {
         let imp = self.imp();
         if imp.encuadre.replace(encuadre) != encuadre {
-            self.set_cursor_from_name(self.ampliado().then_some("grab"));
+            self.set_cursor_from_name(self.se_mueve().then_some("grab"));
             self.queue_draw();
         }
         if imp.contenido.borrow().as_ref().map(|(p, _)| p) == contenido.as_ref() {
@@ -240,8 +240,8 @@ impl Lienzo {
         });
     }
 
-    pub fn ampliado(&self) -> bool {
-        self.imp().encuadre.get().zoom() > 1.0
+    pub fn se_mueve(&self) -> bool {
+        self.imp().encuadre.get().se_mueve()
     }
 
     fn area(&self) -> (f64, f64) {
@@ -305,7 +305,7 @@ impl Lienzo {
             self,
             move |_, _, _| {
                 lienzo.imp().arrastrado.set((0.0, 0.0));
-                if lienzo.ampliado() {
+                if lienzo.se_mueve() {
                     lienzo.set_cursor_from_name(Some("grabbing"));
                 }
             }
@@ -315,7 +315,7 @@ impl Lienzo {
             self,
             move |_, x, y| {
                 let (antes_x, antes_y) = lienzo.imp().arrastrado.replace((x, y));
-                if lienzo.ampliado() {
+                if lienzo.se_mueve() {
                     lienzo.emitir(Gesto::Mover {
                         dx: x - antes_x,
                         dy: y - antes_y,
@@ -327,7 +327,7 @@ impl Lienzo {
         arrastre.connect_drag_end(glib::clone!(
             #[weak(rename_to = lienzo)]
             self,
-            move |_, _, _| lienzo.set_cursor_from_name(lienzo.ampliado().then_some("grab"))
+            move |_, _, _| lienzo.set_cursor_from_name(lienzo.se_mueve().then_some("grab"))
         ));
         self.add_controller(arrastre);
 

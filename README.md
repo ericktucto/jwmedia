@@ -55,9 +55,9 @@ El botón del engranaje abre la configuración. Ahí eliges lo que se ve cuando 
 nada al aire: un color, negro al principio, o una imagen. Con una imagen de fondo, la
 pantalla no se apaga mientras el Reproductor esté abierto.
 
-Para acercar la imagen de fondo, usa la rueda o los botones sobre la muestra, y
-arrástrala para elegir la parte que se ve. El Reproductor no cambia hasta que pulsas
-**Fijar**.
+Para acercar o alejar la imagen de fondo, usa la rueda o los botones sobre la
+muestra, y arrástrala para colocarla. Si queda más pequeña que la ventana, el color
+elegido llena el resto. El Reproductor no cambia hasta que pulsas **Fijar**.
 
 Todo se guarda en `~/.config/jwmedia/`:
 
@@ -71,7 +71,7 @@ fondo = "imagen"   # o "color"
 color = "#000000"
 
 [reproductor.encuadre]
-zoom = 1.0             # de 1 (entera) a 8
+zoom = 1.0             # de 0.1 a 8; con 1 se ajusta a la ventana
 centro = [0.5, 0.5]    # punto de la imagen que queda en el centro
 ```
 

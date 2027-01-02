@@ -97,6 +97,8 @@ impl Estado {
 }
 
 const ZOOM_MAXIMO: f64 = 8.0;
+/// Lo más pequeña que puede quedar la imagen de fondo.
+const ZOOM_MINIMO_FONDO: f64 = 0.1;
 
 /// Parte de una imagen que se ve. Es relativo a la imagen, así que sirve igual
 /// para ventanas de distinto tamaño.
@@ -107,6 +109,10 @@ pub struct Encuadre {
     zoom: f64,
     /// Punto de la imagen que queda en el centro, de 0 a 1 en cada eje.
     centro: (f64, f64),
+    /// La imagen de fondo puede quedar más pequeña que la ventana y fuera del centro.
+    /// Lo que se presenta, no.
+    #[serde(skip)]
+    libre: bool,
 }
 
 /// Acción del ratón sobre una imagen. Las medidas van en píxeles de la ventana.
@@ -139,37 +145,63 @@ impl Default for Encuadre {
         Self {
             zoom: 1.0,
             centro: (0.5, 0.5),
+            libre: false,
         }
     }
 }
 
 impl Encuadre {
+    /// Encuadre inicial de la imagen de fondo.
+    pub fn de_fondo() -> Self {
+        Self {
+            libre: true,
+            ..Self::default()
+        }
+    }
+
     pub fn zoom(&self) -> f64 {
         self.zoom
     }
 
-    /// Lo mismo dentro de los límites, por si se leyó de un archivo editado a mano.
-    pub fn corregido(self) -> Self {
+    pub fn puede_alejar(&self) -> bool {
+        self.zoom > self.zoom_minimo()
+    }
+
+    /// Indica si tiene sentido arrastrar la imagen.
+    pub fn se_mueve(&self) -> bool {
+        self.libre || self.zoom > 1.0
+    }
+
+    fn zoom_minimo(&self) -> f64 {
+        if self.libre { ZOOM_MINIMO_FONDO } else { 1.0 }
+    }
+
+    /// El mismo encuadre para la imagen de fondo y dentro de los límites, por si se
+    /// leyó de un archivo editado a mano.
+    pub fn corregido_para_fondo(self) -> Self {
         let (x, y) = self.centro;
         if ![self.zoom, x, y].iter().all(|n| n.is_finite()) {
-            return Self::default();
+            return Self::de_fondo();
         }
         Self {
-            zoom: self.zoom.clamp(1.0, ZOOM_MAXIMO),
-            centro: (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0)),
+            zoom: self.zoom.clamp(ZOOM_MINIMO_FONDO, ZOOM_MAXIMO),
+            libre: true,
+            ..self
         }
     }
 
     /// Dónde dibujar la imagen dentro del área, sin deformarla. En el eje en que
-    /// sobra espacio queda centrada; en el otro nunca deja un hueco.
+    /// sobra espacio queda centrada o, si es libre, en cualquier punto sin salirse; en
+    /// el otro nunca deja un hueco.
     pub fn rectangulo(&self, area: (f64, f64), imagen: (f64, f64)) -> Rectangulo {
         let escala = (area.0 / imagen.0).min(area.1 / imagen.1) * self.zoom;
         let (ancho, alto) = (imagen.0 * escala, imagen.1 * escala);
         let ubicar = |area: f64, largo: f64, centro: f64| {
-            if largo <= area {
-                (area - largo) / 2.0
+            let sobra = area - largo;
+            if sobra >= 0.0 && !self.libre {
+                sobra / 2.0
             } else {
-                (area / 2.0 - centro * largo).clamp(area - largo, 0.0)
+                (area / 2.0 - centro * largo).clamp(sobra.min(0.0), sobra.max(0.0))
             }
         };
         Rectangulo {
@@ -182,7 +214,10 @@ impl Encuadre {
 
     pub fn aplicar(self, gesto: Gesto, imagen: (f64, f64)) -> Self {
         match gesto {
-            Gesto::Restablecer => Self::default(),
+            Gesto::Restablecer => Self {
+                libre: self.libre,
+                ..Self::default()
+            },
             Gesto::Mover { dx, dy, area } => {
                 let r = self.rectangulo(area, imagen);
                 self.ubicado_en(r.x + dx, r.y + dy, area, imagen)
@@ -194,7 +229,7 @@ impl Encuadre {
             } => {
                 let antes = self.rectangulo(area, imagen);
                 let nuevo = Self {
-                    zoom: (self.zoom * factor).clamp(1.0, ZOOM_MAXIMO),
+                    zoom: (self.zoom * factor).clamp(self.zoom_minimo(), ZOOM_MAXIMO),
                     ..self
                 };
                 let crecio = nuevo.zoom / self.zoom;
@@ -368,5 +403,38 @@ mod tests {
         assert_eq!(estado.al_aire(), None);
         assert_eq!(estado.seleccionado(), Some(&medio("a.mp4")));
         assert!(!estado.controla_al_aire());
+    }
+
+    #[test]
+    fn la_imagen_de_fondo_puede_alejarse_y_moverse_sin_salirse() {
+        let (area, imagen) = ((1600.0, 900.0), (800.0, 450.0));
+        let alejar = Gesto::Acercar {
+            factor: 0.5,
+            punto: (800.0, 450.0),
+            area,
+        };
+        let mover = |dx, dy| Gesto::Mover { dx, dy, area };
+        let posicion = |e: Encuadre| {
+            let r = e.rectangulo(area, imagen);
+            (r.x.round(), r.y.round(), r.ancho.round())
+        };
+
+        let fondo = Encuadre::de_fondo().aplicar(alejar, imagen);
+        assert_eq!(posicion(fondo), (400.0, 225.0, 800.0));
+        let movida = fondo.aplicar(mover(-100.0, 50.0), imagen);
+        assert_eq!(posicion(movida), (300.0, 275.0, 800.0));
+        let esquina = movida.aplicar(mover(-5000.0, 5000.0), imagen);
+        assert_eq!(posicion(esquina), (0.0, 450.0, 800.0));
+        // Lo guardado y vuelto a leer queda en el mismo sitio.
+        assert_eq!(esquina.corregido_para_fondo(), esquina);
+        assert_eq!(
+            esquina.aplicar(Gesto::Restablecer, imagen),
+            Encuadre::de_fondo()
+        );
+
+        let muy_lejos = (0..20).fold(fondo, |e, _| e.aplicar(alejar, imagen));
+        assert_eq!(muy_lejos.zoom(), ZOOM_MINIMO_FONDO);
+        // Lo que se presenta sigue sin poder alejarse.
+        assert_eq!(Encuadre::default().aplicar(alejar, imagen).zoom(), 1.0);
     }
 }

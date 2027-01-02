@@ -457,7 +457,7 @@ impl SimpleComponent for Presentador {
             ajustes,
             configuracion: leida.unwrap_or_default(),
             imagen_fondo: None,
-            encuadre_muestra: Encuadre::default(),
+            encuadre_muestra: Encuadre::de_fondo(),
             copiando_fondo: false,
             error_ajustes,
         };
@@ -557,7 +557,7 @@ impl SimpleComponent for Presentador {
                 match copiado {
                     Ok(imagen) => {
                         self.imagen_fondo = Some(imagen);
-                        self.encuadre_muestra = Encuadre::default();
+                        self.encuadre_muestra = Encuadre::de_fondo();
                         self.configuracion.reproductor.encuadre = self.encuadre_muestra;
                         self.configuracion.reproductor.fondo = TipoFondo::Imagen;
                         self.guardar_configuracion();

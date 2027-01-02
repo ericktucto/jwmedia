@@ -128,8 +128,9 @@ Como el de VS Code.
   se conserva la anterior.
 - C5. Si la imagen guardada falta o está dañada, se ve el color.
 - C6. En la muestra de la configuración, la imagen de fondo admite zoom y se mueve
-  arrastrándola, como en la vista previa. El Reproductor no cambia hasta pulsar
-  **Fijar**, que también lo guarda. Lo que no se fija se descarta al cerrar.
+  arrastrándola. A diferencia de lo que se presenta, puede alejarse hasta el 10 % y
+  colocarse en cualquier parte de la ventana, sin salirse. El Reproductor no cambia
+  hasta pulsar **Fijar**, que también lo guarda. Lo que no se fija se descarta al cerrar.
 - C7. En el Reproductor el fondo está fijo: ni la rueda ni arrastrar lo cambian.
 
 ## 7. Otros **[propuesto]**
