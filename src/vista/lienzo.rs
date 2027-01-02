@@ -11,6 +11,8 @@ use crate::modelo::{Encuadre, Gesto};
 
 /// Aumento por cada paso de la rueda.
 const PASO: f64 = 1.15;
+/// Aumento de cada pulsación de los botones de zoom.
+pub const PASO_BOTON: f64 = 1.25;
 /// Píxeles de panel táctil que equivalen a un paso de la rueda.
 const PIXELES_POR_PASO: f64 = 30.0;
 /// Duración del desvanecimiento, en microsegundos.
@@ -21,6 +23,7 @@ pub struct Fondo {
     /// Se ve alrededor de la imagen, o solo si no hay imagen.
     pub color: gdk::RGBA,
     pub imagen: Option<gdk::Texture>,
+    pub encuadre: Encuadre,
 }
 
 mod imp {
@@ -91,7 +94,7 @@ mod imp {
             if let Some(fondo) = self.fondo.borrow().as_ref() {
                 snapshot.append_color(&fondo.color, &self.zona());
                 if let Some(imagen) = &fondo.imagen {
-                    self.dibujar(snapshot, imagen.upcast_ref(), Encuadre::default());
+                    self.dibujar(snapshot, imagen.upcast_ref(), fondo.encuadre);
                 }
             }
         }

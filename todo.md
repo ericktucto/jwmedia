@@ -6,6 +6,7 @@
 - [x] **Evitar que la pantalla se apague** o se bloquee con algo al aire (O5).
 - [x] **Fondo del Reproductor** configurable, de color o con imagen, y desvanecimiento
   al parar (R2, R8, C1 a C5).
+- [x] **Zoom y posición de la imagen de fondo**, con botón para fijarlos (C6 y C7).
 - [ ] **Dos monitores.** Uso en el salón con televisor o proyector: Reproductor a
   pantalla completa en el segundo monitor.
   - Por definir: si se activa solo al conectar el segundo monitor o con un botón.

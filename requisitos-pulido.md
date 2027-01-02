@@ -122,11 +122,15 @@ Como el de VS Code.
 - C2. Se guarda en `~/.config/jwmedia/config.toml`. Si falta o tiene un error, se usan
   los valores iniciales y el error se ve en la ventana de configuración.
 - C3. Fondo del Reproductor: solo un color, o una imagen JPG, PNG o WebP. La imagen se
-  ve entera, y el color elegido llena los bordes que queden libres.
+  ve entera al principio, y el color elegido llena los bordes que queden libres.
 - C4. La imagen elegida se copia como `~/.config/jwmedia/player.{extensión}` y
   reemplaza a la anterior, así que la original se puede borrar. Si no se puede abrir,
   se conserva la anterior.
 - C5. Si la imagen guardada falta o está dañada, se ve el color.
+- C6. En la muestra de la configuración, la imagen de fondo admite zoom y se mueve
+  arrastrándola, como en la vista previa. El Reproductor no cambia hasta pulsar
+  **Fijar**, que también lo guarda. Lo que no se fija se descarta al cerrar.
+- C7. En el Reproductor el fondo está fijo: ni la rueda ni arrastrar lo cambian.
 
 ## 7. Otros **[propuesto]**
 

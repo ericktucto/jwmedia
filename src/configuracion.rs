@@ -10,25 +10,27 @@ use relm4::gtk::{gdk, glib};
 use serde::{Deserialize, Serialize};
 
 use crate::medios::leer_imagen;
-use crate::modelo::Tipo;
+use crate::modelo::{Encuadre, Tipo};
 
 const ARCHIVO: &str = "config.toml";
 const IMAGEN: &str = "player";
 const DANADA: &str = "La imagen está dañada o no es JPG, PNG ni WebP";
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Configuracion {
     pub reproductor: Reproductor,
 }
 
 /// Lo que se ve en el Reproductor cuando no hay nada al aire.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Reproductor {
     pub fondo: TipoFondo,
     /// Con una imagen de fondo, es el color de los bordes que deje libres.
     pub color: Color,
+    /// Parte de la imagen de fondo que se ve.
+    pub encuadre: Encuadre,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,7 +82,11 @@ impl Configuracion {
     pub fn leer(carpeta: &Path) -> Result<Self, String> {
         let error = |e: &dyn fmt::Display| format!("No se pudo leer {ARCHIVO}: {e}");
         match fs::read_to_string(carpeta.join(ARCHIVO)) {
-            Ok(texto) => toml::from_str(&texto).map_err(|e| error(&e.message())),
+            Ok(texto) => {
+                let mut leida: Self = toml::from_str(&texto).map_err(|e| error(&e.message()))?;
+                leida.reproductor.encuadre = leida.reproductor.encuadre.corregido();
+                Ok(leida)
+            }
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(error(&e)),
         }
@@ -202,6 +208,7 @@ mod tests {
             reproductor: Reproductor {
                 fondo: TipoFondo::Imagen,
                 color: Color([26, 43, 60]),
+                encuadre: Encuadre::default(),
             },
         };
         c.guardar(&carpeta).unwrap();
@@ -209,7 +216,8 @@ mod tests {
         let texto = fs::read_to_string(carpeta.join(ARCHIVO)).unwrap();
         assert_eq!(
             texto,
-            "[reproductor]\nfondo = \"imagen\"\ncolor = \"#1a2b3c\"\n"
+            "[reproductor]\nfondo = \"imagen\"\ncolor = \"#1a2b3c\"\n\n\
+             [reproductor.encuadre]\nzoom = 1.0\ncentro = [0.5, 0.5]\n"
         );
     }
 
@@ -227,6 +235,21 @@ mod tests {
             assert!(leer(&format!("[reproductor]\ncolor = \"{malo}\"")).is_err());
         }
         assert!(leer("esto no es toml").is_err());
+    }
+
+    #[test]
+    fn el_encuadre_escrito_a_mano_se_mantiene_dentro_de_los_limites() {
+        let t = Temporal::nueva("encuadre");
+        let leer = |texto: &str| {
+            let texto = format!("[reproductor.encuadre]\n{texto}");
+            fs::write(t.0.join(ARCHIVO), texto).unwrap();
+            Configuracion::leer(&t.0).unwrap().reproductor.encuadre
+        };
+        assert_eq!(leer("zoom = 2").zoom(), 2.0);
+        assert_eq!(leer("zoom = 100").zoom(), 8.0);
+        assert_eq!(leer("zoom = 0.1").zoom(), 1.0);
+        assert_eq!(leer("zoom = nan"), Encuadre::default());
+        assert_eq!(leer("zoom = 2\ncentro = [inf, 0.5]"), Encuadre::default());
     }
 
     #[test]

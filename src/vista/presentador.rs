@@ -10,14 +10,12 @@ use relm4::{ComponentParts, ComponentSender, RelmWidgetExt, SimpleComponent};
 
 use super::ajustes::{self, Ajuste, Ajustes};
 use super::explorador::Explorador;
-use super::lienzo::Lienzo;
+use super::lienzo::{Lienzo, PASO_BOTON};
 use super::reproductor::Reproductor;
 use crate::configuracion::{self, Configuracion, TipoFondo};
 use crate::controlador::{Comando, Controlador};
-use crate::modelo::{Gesto, Medio, Tipo};
+use crate::modelo::{Encuadre, Gesto, Medio, Tipo};
 
-/// Aumento de cada pulsación de los botones de zoom.
-const PASO_BOTON: f64 = 1.25;
 /// Extensiones que ofrece el selector de la imagen de fondo.
 const IMAGENES: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 
@@ -52,6 +50,8 @@ pub struct Presentador {
     ajustes: Ajustes,
     configuracion: Configuracion,
     imagen_fondo: Option<gdk::Texture>,
+    /// Encuadre del fondo en la ventana de configuración, quizá sin fijar.
+    encuadre_muestra: Encuadre,
     copiando_fondo: bool,
     error_ajustes: Option<String>,
 }
@@ -63,9 +63,14 @@ impl Presentador {
         let imagen = self.imagen_fondo.as_ref();
         self.reproductor
             .poner_fondo(ajustes::fondo(guardado, imagen));
+        self.actualizar_ajustes();
+    }
+
+    fn actualizar_ajustes(&self) {
         self.ajustes.actualizar(
-            guardado,
-            imagen,
+            &self.configuracion.reproductor,
+            self.imagen_fondo.as_ref(),
+            self.encuadre_muestra,
             self.copiando_fondo,
             self.error_ajustes.as_deref(),
         );
@@ -80,6 +85,18 @@ impl Presentador {
         match ajuste {
             Ajuste::Fondo(tipo) => self.configuracion.reproductor.fondo = tipo,
             Ajuste::Color(color) => self.configuracion.reproductor.color = color,
+            Ajuste::Encuadrar(gesto) => {
+                let con_imagen = self.configuracion.reproductor.fondo == TipoFondo::Imagen;
+                if let Some(imagen) = self.imagen_fondo.as_ref().filter(|_| con_imagen) {
+                    let tamano = (imagen.width() as f64, imagen.height() as f64);
+                    self.encuadre_muestra = self.encuadre_muestra.aplicar(gesto, tamano);
+                    self.actualizar_ajustes();
+                }
+                return;
+            }
+            Ajuste::FijarEncuadre => {
+                self.configuracion.reproductor.encuadre = self.encuadre_muestra;
+            }
             Ajuste::ElegirImagen => {
                 let filtro = gtk::FileFilter::new();
                 filtro.set_name(Some("Imágenes JPG, PNG y WebP"));
@@ -440,6 +457,7 @@ impl SimpleComponent for Presentador {
             ajustes,
             configuracion: leida.unwrap_or_default(),
             imagen_fondo: None,
+            encuadre_muestra: Encuadre::default(),
             copiando_fondo: false,
             error_ajustes,
         };
@@ -507,7 +525,14 @@ impl SimpleComponent for Presentador {
                 Some(medio) => self.preguntar_cierre(&medio, sender),
                 None => relm4::main_application().quit(),
             },
-            Entrada::AbrirAjustes => self.ajustes.ventana.present(),
+            Entrada::AbrirAjustes => {
+                // Lo que se dejó sin fijar la vez anterior se descarta.
+                if !self.ajustes.ventana.is_visible() {
+                    self.encuadre_muestra = self.configuracion.reproductor.encuadre;
+                    self.actualizar_ajustes();
+                }
+                self.ajustes.ventana.present();
+            }
             Entrada::Ajuste(ajuste) => self.ajustar(ajuste, sender),
             Entrada::CopiarFondo(ruta) => {
                 self.copiando_fondo = true;
@@ -532,6 +557,8 @@ impl SimpleComponent for Presentador {
                 match copiado {
                     Ok(imagen) => {
                         self.imagen_fondo = Some(imagen);
+                        self.encuadre_muestra = Encuadre::default();
+                        self.configuracion.reproductor.encuadre = self.encuadre_muestra;
                         self.configuracion.reproductor.fondo = TipoFondo::Imagen;
                         self.guardar_configuracion();
                     }

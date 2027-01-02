@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 const IMAGENES: &[&str] = &["jpg", "jpeg", "png", "webp"];
 const VIDEOS: &[&str] = &["mp4", "m4v", "mkv", "webm"];
 
@@ -98,7 +100,8 @@ const ZOOM_MAXIMO: f64 = 8.0;
 
 /// Parte de una imagen que se ve. Es relativo a la imagen, así que sirve igual
 /// para ventanas de distinto tamaño.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Encuadre {
     /// 1 es la imagen entera, ajustada a la ventana.
     zoom: f64,
@@ -143,6 +146,18 @@ impl Default for Encuadre {
 impl Encuadre {
     pub fn zoom(&self) -> f64 {
         self.zoom
+    }
+
+    /// Lo mismo dentro de los límites, por si se leyó de un archivo editado a mano.
+    pub fn corregido(self) -> Self {
+        let (x, y) = self.centro;
+        if ![self.zoom, x, y].iter().all(|n| n.is_finite()) {
+            return Self::default();
+        }
+        Self {
+            zoom: self.zoom.clamp(1.0, ZOOM_MAXIMO),
+            centro: (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0)),
+        }
     }
 
     /// Dónde dibujar la imagen dentro del área, sin deformarla. En el eje en que

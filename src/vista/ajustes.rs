@@ -1,4 +1,5 @@
-//! Ventana de configuración. Los cambios se aplican al momento.
+//! Ventana de configuración. Los cambios se aplican al momento, salvo el encuadre de
+//! la imagen: se prepara en la muestra y llega al Reproductor al fijarlo.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -6,14 +7,18 @@ use std::rc::Rc;
 use relm4::RelmWidgetExt;
 use relm4::gtk::{self, gdk, prelude::*};
 
-use super::lienzo::{Fondo, Lienzo};
+use super::lienzo::{Fondo, Lienzo, PASO_BOTON};
 use crate::configuracion::{Color, Reproductor, TipoFondo};
+use crate::modelo::{Encuadre, Gesto};
 
 #[derive(Debug)]
 pub enum Ajuste {
     Fondo(TipoFondo),
     Color(Color),
     ElegirImagen,
+    /// Zoom o desplazamiento de la imagen en la muestra.
+    Encuadrar(Gesto),
+    FijarEncuadre,
 }
 
 pub struct Ajustes {
@@ -23,6 +28,11 @@ pub struct Ajustes {
     color: gtk::ColorDialogButton,
     elegir: gtk::Button,
     muestra: Lienzo,
+    controles: gtk::Box,
+    alejar: gtk::Button,
+    porcentaje: gtk::Label,
+    ajustar: gtk::Button,
+    fijar: gtk::Button,
     error: gtk::Label,
     /// Mientras la app pone los valores, los controles no avisan.
     actualizando: Rc<Cell<bool>>,
@@ -54,13 +64,55 @@ impl Ajustes {
             .css_classes(["dim-label"])
             .build();
 
-        let muestra = Lienzo::nuevo(|_| ());
+        let muestra = Lienzo::nuevo({
+            let avisar = avisar.clone();
+            move |gesto| avisar(Ajuste::Encuadrar(gesto))
+        });
         muestra.set_size_request(384, 216);
         let marco = gtk::AspectFrame::builder()
             .ratio(16.0 / 9.0)
             .obey_child(false)
             .child(&muestra)
             .build();
+
+        let alejar = gtk::Button::from_icon_name("zoom-out-symbolic");
+        alejar.set_tooltip_text(Some("Alejar"));
+        let acercar = gtk::Button::from_icon_name("zoom-in-symbolic");
+        acercar.set_tooltip_text(Some("Acercar"));
+        for (boton, factor) in [(&alejar, 1.0 / PASO_BOTON), (&acercar, PASO_BOTON)] {
+            let muestra = muestra.clone();
+            boton.connect_clicked(move |_| muestra.acercar(factor));
+        }
+        let porcentaje = gtk::Label::builder()
+            .width_chars(6)
+            .css_classes(["numeric"])
+            .build();
+        let ajustar = gtk::Button::with_label("Ajustar");
+        ajustar.set_tooltip_text(Some("Ver la imagen entera (clic derecho)"));
+        ajustar.connect_clicked({
+            let avisar = avisar.clone();
+            move |_| avisar(Ajuste::Encuadrar(Gesto::Restablecer))
+        });
+        let fijar = gtk::Button::builder()
+            .label("Fijar")
+            .tooltip_text("Usar este encuadre en el Reproductor")
+            .hexpand(true)
+            .halign(gtk::Align::End)
+            .css_classes(["suggested-action"])
+            .build();
+        fijar.connect_clicked({
+            let avisar = avisar.clone();
+            move |_| avisar(Ajuste::FijarEncuadre)
+        });
+        let controles = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        controles.set_tooltip_text(Some(
+            "La rueda acerca y aleja la imagen; con zoom, se mueve arrastrándola",
+        ));
+        controles.append(&alejar);
+        controles.append(&porcentaje);
+        controles.append(&acercar);
+        controles.append(&ajustar);
+        controles.append(&fijar);
 
         let con_color = gtk::CheckButton::with_label("Solo color");
         let con_imagen = gtk::CheckButton::with_label("Imagen");
@@ -113,6 +165,7 @@ impl Ajustes {
         caja.append(&titulo);
         caja.append(&explicacion);
         caja.append(&marco);
+        caja.append(&controles);
         caja.append(&fila_color);
         caja.append(&fila_imagen);
         caja.append(&error);
@@ -142,16 +195,23 @@ impl Ajustes {
             color,
             elegir,
             muestra,
+            controles,
+            alejar,
+            porcentaje,
+            ajustar,
+            fijar,
             error,
             actualizando,
         }
     }
 
-    /// `ocupado` indica que se está copiando una imagen.
+    /// `encuadre` es el de la muestra, que puede estar sin fijar. `ocupado` indica que
+    /// se está copiando una imagen.
     pub fn actualizar(
         &self,
         guardado: &Reproductor,
         imagen: Option<&gdk::Texture>,
+        encuadre: Encuadre,
         ocupado: bool,
         error: Option<&str>,
     ) {
@@ -166,7 +226,25 @@ impl Ajustes {
         }
         self.error.set_visible(error.is_some());
         self.error.set_label(error.unwrap_or_default());
-        self.muestra.poner_fondo(fondo(guardado, imagen));
+
+        let ampliado = encuadre.zoom() > 1.0;
+        self.controles.set_sensitive(usa_imagen);
+        self.alejar.set_sensitive(ampliado);
+        self.ajustar.set_sensitive(ampliado);
+        self.porcentaje
+            .set_label(&format!("{:.0} %", encuadre.zoom() * 100.0));
+        self.fijar.set_sensitive(encuadre != guardado.encuadre);
+        self.muestra.poner_fondo(Fondo {
+            encuadre,
+            ..fondo(guardado, imagen)
+        });
+        // Sin contenido, el encuadre solo le dice al lienzo si se puede arrastrar.
+        let arrastrable = if usa_imagen {
+            encuadre
+        } else {
+            Encuadre::default()
+        };
+        self.muestra.mostrar(None, arrastrable);
         self.actualizando.set(false);
     }
 }
@@ -178,6 +256,7 @@ pub fn fondo(guardado: &Reproductor, imagen: Option<&gdk::Texture>) -> Fondo {
         imagen: imagen
             .filter(|_| guardado.fondo == TipoFondo::Imagen)
             .cloned(),
+        encuadre: guardado.encuadre,
     }
 }
 
